@@ -74,11 +74,11 @@ async function verifyMappingPosition(page){
     await verifyPosition(shift,shiftScroll);
   }finally{await page.setViewportSize(viewport);}
 }
-async function map(page,email=false){
+async function map(page,email=false,shifts=['Day']){
   const fields=['code','name','department','shift','annualLeaveAllowance',...(email?['email']:[])];
   for(let i=0;i<fields.length;i++)await page.locator(`#import-column-${i}`).selectOption(fields[i]);
   await page.locator('#import-department-0').selectOption({label:'Department'});
-  await page.locator('#import-shift-0').selectOption({label:'Day'});
+  for(const [index,label] of shifts.entries())await page.locator(`#import-shift-${index}`).selectOption({label});
   await page.getByRole('button',{name:'Provjeri cijeli popis',exact:true}).click();
   await wait(page,'3. Pregledajte cijeli popis');
 }
