@@ -245,7 +245,7 @@ function applyTheme(){
   document.documentElement.dataset.theme=currentTheme;
   document.documentElement.style.colorScheme=currentTheme;
   const meta=document.querySelector('meta[name="theme-color"]');
-  if(meta)meta.setAttribute('content',currentTheme==='dark'?'#071b17':'#0f766e');
+  if(meta)meta.setAttribute('content',currentTheme==='dark'?'#071b17':'#f8fafc');
   updateThemeControls();
 }
 function toggleTheme(){
@@ -488,22 +488,25 @@ function toggleDemoMode(){
   if(!state.demoMode && ['terminalDemo','flow'].includes(screen)) screen = 'home';
   saveAndRender(state.demoMode ? 'Prodajni demo-alati su uključeni.' : 'Prikazuje se čista aplikacija bez prodajnih demo-alata.');
 }
+function homeTitle(){
+  return {worker:'Moja radna početna',manager:'Radni pregled',accountant:'Pregled knjigovodstva'}[currentRole]||'Početna';
+}
 function topCopy(){
   const worker = currentWorker();
   const map = {
-    home: ['Početna',`${role().label} · ${state.company.name}`],
-    attendance: ['Evidencija dolazaka','Filtrirani zapisi radnog vremena'],
-    mytime: ['Moja evidencija',`${worker.name} · osobni podaci`],
-    workers: ['Radnici',currentRole === 'manager' ? 'Radnici u mojem timu' : 'Zaposlenici, smjene i kartice'],
+    home: [homeTitle(),`${role().label} · ${state.company.name}`],
+    attendance: [currentRole==='manager'?'Evidencija tima':'Evidencija','Dnevni i mjesečni zapisi radnog vremena'],
+    mytime: ['Moji sati',worker.name],
+    workers: [currentRole==='manager'?'Moj tim':'Radnici','Radnici, smjene i kartice'],
     workerImports: ['Uvoz radnika','Učitavanje, provjera i izričita potvrda'],
     onboarding: ['Priprema tvrtke','Napredak pripreme i otvoreni blokeri'],
     worker: ['Detalj radnika','Profil, evidencija i RFID kartica'],
     shifts: ['Smjene','Rasporedi i pravila evidencije'],
     requests: ['Zahtjevi','Godišnji odmor i slobodni dani'],
-    vacations: ['Kalendar godišnjih','Odsutnosti i raspoloživi dani'],
+    vacations: [currentRole==='worker'?'Moj godišnji':currentRole==='manager'?'Godišnji tima':'Godišnji','Odsutnosti i raspoloživi dani'],
     sharedLeave: ['Kalendar','Odobreni godišnji u dopuštenom opsegu'],
     corrections: ['Korekcije vremena','Kontrolirane izmjene zapisa'],
-    reports: ['Izvještaji','CSV i pravi XLSX export'],
+    reports: ['Izvještaji','Pregled i izvoz evidencije'],
     documents: [currentRole==='worker'?'Moji dokumenti':'Dokumenti radnika','Privatni dokumenti i platne liste'],
     terminal: ['Terminali','Status uređaja i sinkronizacije'],
     terminalDemo: ['RFID simulator','Odvojeni prodajni demo terminala'],
@@ -760,10 +763,15 @@ function viewAdminHome(){
   });
 }
 function viewWorkerHome(){
-  const worker=currentWorker(),shift=shiftById(worker.shiftId),ownRequests=state.requests.filter(request=>request.workerId===worker.id),todayRecord=state.records.find(record=>record.workerId===worker.id&&record.date===DEMO_TODAY);
+  const worker=currentWorker(),shift=shiftById(worker.shiftId);
+  const ownRequests=state.requests.filter(request=>request.workerId===worker.id);
+  const monthRecords=state.records.filter(record=>record.workerId===worker.id&&record.date.startsWith(CURRENT_MONTH)&&recordVisible(record));
+  const todayRecord=monthRecords.find(record=>record.date===DEMO_TODAY);
+  const recentRecords=monthRecords.filter(record=>record.date<DEMO_TODAY).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5);
   const vacationBalance=vacationBalanceSummary(worker.id,Number(DEMO_TODAY.slice(0,4)),state.demoMode);
   return BSS_VIEWS.homeOperational.worker({
-    worker,shift,ownRequests,todayRecord,title,pill,escapeHtml,formatMinutes,recordMinutes,vacationBalance
+    shift,ownRequests,todayRecord,recentRecords,title,heading:homeTitle(),todayLabel:isoLabel(DEMO_TODAY),
+    pill,isoLabel,escapeHtml,formatMinutes,recordMinutes,vacationBalance
   });
 }
 function viewManagerHome(){
@@ -830,15 +838,13 @@ function attendanceLivePanel(records){
   }).join('')||'<div class="empty-state compact">Nema aktivnih prijava za odabrane filtre.</div>'}</div></section>`;
 }
 function viewAttendance(){
-  const records=filteredAttendanceRecords(),counts=attendanceViewCounts(),viewTitle={all:'Svi zapisi',review:'Za provjeru',active:'Aktivni danas'}[attendanceView],operational=BSS_VIEWS.attendanceOperational.render({visibleWorkers:visibleWorkers(),attendanceFilters,records:state.records,today:DEMO_TODAY,
-    shiftById,plannedShiftMinutes,recordMinutes,pendingCorrectionFor,escapeHtml,formatMinutes,formatSignedMinutes,pill,isoLabel});
-  return `${title(currentRole==='manager'?'Evidencija mojeg tima':'Evidencija dolazaka',isoToDate(DEMO_TODAY).toLocaleDateString('hr-HR',{weekday:'long',day:'numeric',month:'long',year:'numeric'}),'<span class="pill gray">Dnevni operativni pregled</span>')}
-    ${operational.kpis}
-    ${operational.table}
-    <section class="attendance-history-heading"><div><h2>Povijest evidencije</h2><p>Mjesečni zapisi, filtri i dokazni detalji.</p></div></section>
-    <div class="attendance-tabs" role="group" aria-label="Prikaz povijesti evidencije"><button class="${attendanceView==='all'?'active':''}" data-bss-action="setAttendanceView('all')">Svi zapisi <span>${counts.all}</span></button><button class="${attendanceView==='review'?'active':''}" data-bss-action="setAttendanceView('review')">Za provjeru <span>${counts.review}</span></button><button class="${attendanceView==='active'?'active':''}" data-bss-action="setAttendanceView('active')">Aktivni danas <span>${counts.active}</span></button></div>
-    <div class="card attendance-filter-card"><div class="filter-bar"><input id="attSearch" aria-label="Traži radnika" placeholder="Traži po imenu" value="${escapeHtml(attendanceFilters.search)}"><input id="attMonth" aria-label="Mjesec" type="month" value="${attendanceFilters.month}"><select id="attDept" aria-label="Odjel">${departmentOptions(attendanceFilters.department)}</select><select id="attStatus" aria-label="Status">${statusOptions(attendanceFilters.status)}</select><div class="filter-actions"><button class="btn" data-bss-action="applyAttendanceFilters()">Primijeni</button><button class="btn secondary" data-bss-action="clearAttendanceFilters()">Očisti</button></div></div></div>
-    ${recordTable(records,viewTitle,true,true,true,true,true,'attendanceRecords')}`;
+  const records=filteredAttendanceRecords(),viewTitle={all:'Svi zapisi',review:'Za provjeru',active:'Aktivni danas'}[attendanceView];
+  const shared={attendanceFilters,shiftById,pendingCorrectionFor,escapeHtml,pill,isoLabel};
+  return BSS_VIEWS.attendanceOperational.workspace({title,escapeHtml,heading:topCopy()[0],monthLabel:monthDisplay(attendanceFilters.month),
+    counts:attendanceViewCounts(),attendanceView,departmentOptions,statusOptions,attendanceFilters,
+    dailyContext:{...shared,visibleWorkers:visibleWorkers(),records:state.records,today:DEMO_TODAY,plannedShiftMinutes,recordMinutes,formatMinutes,formatSignedMinutes},
+    historyContext:{...shared,records,scope:JSON.stringify([sessionContext?.user?.id,currentRole,attendanceView,attendanceFilters]),workerById},
+    tableHtml:recordTable(records,viewTitle,true,true,true,true,true)});
 }
 function recordTable(records,heading = 'Evidencija',showDepartment = false,showDetails = false,showWorker = true,showTotals = true,showReviewBadge = true,sectionId = ''){
   const body = records.map(record=>{
@@ -1653,11 +1659,11 @@ function reportPreview(data){
 function reportHistoryView(){
   return BSS_VIEWS.reportsOperational.reportHistory(state.reportHistory||[],escapeHtml,globalThis.reportHistoryAuthorityAction);
 }
-function viewReports(){
+function viewReports(periodLifecycleHtml=''){
   reportFilters=normalizeReportFilters(reportFilters);
   const scopedWorkers=reportScopeWorkers().filter(worker=>reportFilters.department==='Svi'||worker.dept===reportFilters.department),data=getReportData();
   return BSS_VIEWS.reportsOperational.render({
-    currentRole,reportFilters,scopedWorkers,data,REPORT_TYPE_CONFIG,state,title,escapeHtml,departmentOptions,reportPreview,reportHistoryView,
+    currentRole,reportFilters,scopedWorkers,data,REPORT_TYPE_CONFIG,state,title,escapeHtml,departmentOptions,reportPreview,reportHistoryView,periodLifecycleHtml,
     authoritativePreviewHtml:typeof globalThis.authoritativeReportPreviewHtml==='function'?globalThis.authoritativeReportPreviewHtml():'',
     authoritativeMetricsHtml:typeof globalThis.authoritativeReportMetricsHtml==='function'?globalThis.authoritativeReportMetricsHtml():'',
     authoritativeExport:Boolean(globalThis.BSS_API_ACTIVE)

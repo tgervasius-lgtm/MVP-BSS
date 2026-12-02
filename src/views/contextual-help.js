@@ -2,7 +2,7 @@
   'use strict';
   const guidance={
     home:{title:'Početni pregled',worker:['Provjerite današnju evidenciju i otvorene zahtjeve.','Detalje vremena pronađite u Moji sati, a stanje zahtjeva u Mojim zahtjevima.'],accountant:['Otvorite mjesečni pregled sati ili povijest izvoza.','Dokumenti i odobrene odsutnosti dostupni su iz glavnog izbornika.'],default:['Pregledajte prisutnost i stavke koje traže pažnju.','Za detalje otvorite odgovarajući ekran. Dostupne radnje ovise o vašoj ulozi.']},
-    attendance:{title:'Evidencija dolazaka',default:['Filtrirajte zapise po razdoblju, radniku i odjelu.','Otvorite detalje zapisa za dolazak, odlazak i status. Anomalija označava zapis koji treba provjeriti, ne automatski zaključak o radniku.']},
+    attendance:{title:'Evidencija',default:['Filtrirajte zapise po razdoblju, radniku i odjelu.','Otvorite detalje zapisa za dolazak, odlazak i status. Anomalija označava zapis koji treba provjeriti, ne automatski zaključak o radniku.']},
     mytime:{title:'Moji sati',default:['Odaberite mjesec i pregledajte svoje evidentirano vrijeme.','Otvorite detalje dana. Ako vrijeme nije točno, zatražite korekciju uz obrazloženje; izvorni zapis ostaje do odobrenja.']},
     corrections:{title:'Korekcije vremena',worker:['Ovdje pratite svoje zahtjeve za ispravak vremena.','Status pokazuje čeka li zahtjev odluku ili je obrada završena. Odluku provjerite uz vlastiti zahtjev.'],default:['Pregledajte izvorno i predloženo vrijeme te razlog zahtjeva.','Odluka mijenja stanje zahtjeva. Provjerite sve podatke prije potvrde; dostupni radnici ovise o vašem opsegu.']},
     requests:{title:'Zahtjevi za odsutnost',worker:['Otvorite „Novi zahtjev” ili provjerite stanje postojećih zahtjeva.','U obrascu odaberite vrstu i razdoblje te po potrebi upišite napomenu.'],default:['Filtrirajte zahtjeve i provjerite razdoblje te razlog.','Odobrite ili odbijte samo nakon provjere. Dostupne odluke i radnici ovise o vašoj ulozi.']},
@@ -21,7 +21,10 @@
     const hidden=root.BSSCore.runtime.storage.get(key())==='hidden';
     const section=root.document.createElement('section');section.className='screen-help';section.setAttribute('aria-label','Pomoć za ovaj ekran');
     section.innerHTML=`<div class="screen-help-heading"><button class="link-btn" data-bss-action="openScreenHelp()">Pomoć za ovaj ekran</button>${hidden?'':'<button class="link-btn" data-bss-action="hideScreenHelp()" aria-label="Sakrij kratku uputu za ovaj ekran">Sakrij uputu</button>'}</div>${hidden?'':`<p>${escape(context.lines[0])}</p>`}`;
-    target.querySelector('.screen').prepend(section);
+    const surface=target.querySelector('.screen');
+    const heading=surface.querySelector('.section-title');
+    if(heading)heading.after(section);
+    else surface.prepend(section);
   }
   function hideScreenHelp(){
     if(!context)return;

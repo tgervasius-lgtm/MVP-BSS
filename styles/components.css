@@ -23,7 +23,7 @@
 .pill.blue{background:var(--bss-color-info-soft);border-color:#bfdbfe;color:var(--bss-color-info)}
 .pill.gray{background:#f1f5f9;border-color:#cbd5e1;color:#465461}
 .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-.btn{border-radius:13px;padding:11px 13px;background:var(--bss-color-action-primary);color:var(--bss-color-action-primary-text);font-weight:850;font-size:12px;box-shadow:0 8px 22px rgba(15,118,110,.14)}
+.btn{border-radius:13px;padding:11px 13px;background:var(--bss-color-action-primary);color:var(--bss-color-action-primary-text);font-weight:850;font-size:12px}
 .btn:hover{background:var(--bss-color-action-primary-hover)}
 .btn.secondary{background:var(--bss-color-bg-surface);color:var(--bss-color-text);border:1px solid var(--bss-color-border);box-shadow:none}
 .btn.secondary:hover{background:var(--bss-color-bg-subtle)}

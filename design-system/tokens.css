@@ -44,24 +44,28 @@
   --bss-color-info-700: #175cd3;
   --bss-color-info-100: #e8f0ff;
 
-  /* Semantičke boje */
-  --bss-color-bg-canvas: #f7f9fb;
+  /* Svijetla paleta Srebro i safir */
+  --bss-color-bg-canvas: #f0f3f6;
   --bss-color-bg-surface: var(--bss-color-neutral-0);
-  --bss-color-bg-subtle: #fafbfc;
+  --bss-color-bg-subtle: #f3f6fa;
   --bss-color-bg-elevated: var(--bss-color-neutral-0);
-  --bss-color-bg-hover: #f5f7fa;
-  --bss-color-border: #e2e8f0;
-  --bss-color-border-subtle: #eef2f6;
-  --bss-color-border-strong: #d5dde7;
-  --bss-color-text: #293341;
-  --bss-color-text-muted: #667085;
+  --bss-color-bg-hover: #f5f8fc;
+  --bss-color-bg-navigation: #e4ecf4;
+  --bss-color-bg-navigation-active: #f5f8fc;
+  --bss-color-bg-header: #f8fafc;
+  --bss-color-border: #d5dfe9;
+  --bss-color-border-subtle: #e4ecf4;
+  --bss-color-border-strong: #7e90a5;
+  --bss-color-text: #1c2b42;
+  --bss-color-text-muted: #4c5f75;
   --bss-color-text-on-brand: var(--bss-color-neutral-0);
-  --bss-color-accent-text: #0e7479;
-  --bss-color-accent-soft: #e9f7f8;
-  --bss-color-action-primary: #17212b;
-  --bss-color-action-primary-hover: #0f7e83;
+  --bss-color-brand-mark: #17212b;
+  --bss-color-accent-text: #275ba8;
+  --bss-color-accent-soft: #d6e4f8;
+  --bss-color-action-primary: #1546a5;
+  --bss-color-action-primary-hover: #2553ab;
   --bss-color-action-primary-text: var(--bss-color-neutral-0);
-  --bss-color-focus: #2e6ce6;
+  --bss-color-focus: #1c2b42;
   --bss-color-overlay: rgba(19, 53, 43, 0.49);
   --bss-color-success: var(--bss-color-success-600);
   --bss-color-success-soft: var(--bss-color-success-100);
@@ -133,6 +137,9 @@
   --bss-color-bg-subtle: #12332b;
   --bss-color-bg-elevated: #153a31;
   --bss-color-bg-hover: #173f35;
+  --bss-color-bg-navigation: var(--bss-color-bg-surface);
+  --bss-color-bg-navigation-active: var(--bss-color-bg-subtle);
+  --bss-color-bg-header: var(--bss-color-bg-surface);
   --bss-color-border: #285146;
   --bss-color-border-subtle: #1d4137;
   --bss-color-border-strong: #3b6c5e;

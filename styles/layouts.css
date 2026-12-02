@@ -46,7 +46,7 @@
 
 /* Visual Design Gate 2026-10-03 — accepted shell checkpoint 1 */
 .topbar{
-  background:var(--bss-color-bg-surface);
+  background:var(--bss-color-bg-header);
   color:var(--bss-color-text);
   border-bottom:1px solid var(--bss-color-border);
   box-shadow:none;
@@ -60,9 +60,9 @@
   border-color:var(--bss-color-border);
 }
 .topbar .mini-logo{
-  background:#17212b;
-  color:#fff;
-  border-color:#17212b;
+  background:var(--bss-color-brand-mark);
+  color:var(--bss-color-text-on-brand);
+  border-color:var(--bss-color-brand-mark);
 }
 .content{background:var(--bss-color-bg-canvas)}
 
@@ -71,7 +71,7 @@
 .login{
   min-height:100dvh;
   padding:calc(44px + var(--bss-safe-area-top)) 22px calc(28px + var(--bss-safe-area-bottom));
-  background:#f5f7fa;
+  background:var(--bss-color-bg-canvas);
   color:var(--bss-color-text);
 }
 .login:before,.login:after{display:none}
@@ -80,9 +80,9 @@
 .mark{
   width:46px;height:46px;margin:0;
   border-radius:10px;
-  background:#17212b;
-  border:1px solid #17212b;
-  color:#fff;
+  background:var(--bss-color-brand-mark);
+  border:1px solid var(--bss-color-brand-mark);
+  color:var(--bss-color-text-on-brand);
   font-size:21px;
   backdrop-filter:none;
 }
@@ -112,7 +112,7 @@
 }
 .login .form input:focus,.login .form select:focus{
   border-color:var(--bss-color-focus);
-  box-shadow:0 0 0 3px rgba(46,108,230,.10);
+  box-shadow:0 0 0 3px var(--bss-color-accent-soft);
 }
 .login .form select option{color:var(--bss-color-text);background:var(--bss-color-bg-surface)}
 .login-row{
@@ -123,11 +123,11 @@
 .primary-login{
   padding:12px;
   border-radius:8px;
-  background:#17212b;
-  color:#fff;
+  background:var(--bss-color-action-primary);
+  color:var(--bss-color-action-primary-text);
   box-shadow:none;
 }
-.primary-login:hover{background:#0f7e83}
+.primary-login:hover{background:var(--bss-color-action-primary-hover)}
 .login-note{
   text-align:left;
   font-size:9px;

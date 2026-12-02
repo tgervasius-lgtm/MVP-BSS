@@ -2,7 +2,7 @@
   'use strict';
 
   const actionNames=Object.freeze([
-    'applyAttendanceFilters','applyAuditFilters','applyReportFilters','applyRequestSearch','applyWorkerSearch',
+    'applyAttendanceFilters','applyAuditFilters','applyReportFilters','applyRequestSearch','applyWorkerSearch','closeAttendanceHistoryDetail',
     'cancelCorrection','cancelInvitation','cancelVacationRequest','changeCalendarPeriod','clearAttendanceFilters','clearAuditFilters',
     'clearRequestFilters','closeDrawer','closeModal','decideRequest','demoOfflineScan','demoScan','demoUnknownCard',
     'downloadReport','focusSection','login','acceptInvitation','logout','navigate','openAccessModal','openAttendanceRecord','openAttendanceReview',
@@ -10,7 +10,7 @@
     'openHolidayModal','openInviteModal','openJobPositionModal','openMonthlyHoursReport','openPendingRequests','openReportHistory','openRequestDecision','openResetDemoDialog','openVacationRequest',
     'openShiftModal','openShiftWorkers','openVacationRequestStatus','openWorker','openWorkerModal','openWorkerStatus','pairTerminal','refreshWorkerJobOptions','resendInvitation','revokeTerminal',
     'resetDemo','restoreTerminal','saveAccessUser','saveDepartment','saveHoliday','saveJobPosition','saveSettings',
-    'saveShift','saveWorker','selectMyTimeDay','sendInvitation','sendPasswordReset','setAccessStatusFilter','setAttendanceDailyFilter','setAttendanceView',
+    'saveShift','saveWorker','selectAttendanceHistory','selectMyTimeDay','sendInvitation','sendPasswordReset','setAccessStatusFilter','setAttendanceDailyFilter','setAttendanceView',
     'setCalendarMode','setMyTimeMonth','setMyTimeReview','setReportType','setRequestStatusFilter','setSettingsTab',
     'setSharedLeaveVisibility','setVacationDepartment','setWorkerDetailTab','setWorkerTab','showSharedLeaveDay','showVacationDay','simulateTerminalOffline',
     'startCorrectionFromRecord','submitCorrection','submitVacationRequest','switchRole','toggleAccessDepartmentFields',

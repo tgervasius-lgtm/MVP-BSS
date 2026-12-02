@@ -77,7 +77,7 @@
       {key:'pending',value:requestCount,label:'Čeka odluku',detail:'Zahtjevi za odsutnost',action:'openPendingRequests()'}
     ],'Današnji pokazatelji tima',escapeHtml);
 
-    return `${title('Početna','Operativni pregled tima.')}
+    return `${title('Radni pregled','Operativni pregled tima.')}
       ${workspaceHead({
         eyebrow:'Današnji operativni pregled',
         heading:'Stanje dodijeljenog tima',
@@ -98,29 +98,39 @@
   }
 
   function worker(context){
-    const {worker,shift,ownRequests,todayRecord,title,pill,escapeHtml,formatMinutes,recordMinutes,vacationBalance}=context;
-    const isPresent=['Prisutan','Kasni'].includes(worker.status);
-    const checkIn=todayRecord?.start||worker.todayStart||'—';
-    const recorded=todayRecord?formatMinutes(recordMinutes(todayRecord,true)):'—';
-    const availableLeave=vacationBalance?`${escapeHtml(vacationBalance.available)} dana`:'—';
+    const {shift,ownRequests,todayRecord,recentRecords,title,heading,todayLabel,pill,isoLabel,escapeHtml,formatMinutes,recordMinutes,vacationBalance}=context;
+    const shiftStatus=todayRecord?.end?'Završena':todayRecord?.start?'U tijeku':'Nema zapisa';
+    const shiftLabel=shift?`${shift.name} · ${shift.start} – ${shift.end}`:'Bez dodijeljene smjene';
     const pending=ownRequests.filter(request=>request.status==='Na čekanju').length;
-    const shiftLabel=`${escapeHtml(shift?.name||'Bez smjene')} · ${escapeHtml(shift?.start||'—')} – ${escapeHtml(shift?.end||'—')}`;
-    return `${title(`Pozdrav, ${worker.name.split(' ')[0]}`,`Danas · ${shift?.name||'Bez smjene'}`,pill(worker.status)+root.BSSCore.views.approvalsOperational.newRequestButton())}
+    const facts=[
+      ['Dolazak',todayRecord?.start||'—'],['Odlazak',todayRecord?.end||'—'],
+      ['Evidentirano',todayRecord?.start?formatMinutes(recordMinutes(todayRecord,true)):'—']
+    ];
+    const links=[
+      ['mytime','Moji sati','Mjesečna evidencija',''],
+      ['vacations','Raspoloživi godišnji','Moj godišnji',vacationBalance?`${vacationBalance.available} dana`:'—'],
+      ['requests','Moji zahtjevi','Na čekanju',pending],
+      ['documents','Moji dokumenti','Osobni pretinac','']
+    ];
+    return `${title(heading,todayLabel,root.BSSCore.views.approvalsOperational.newRequestButton())}
+      <section class="card worker-today-card" aria-label="Moja smjena">
+        <div class="worker-today-head"><div><p>Današnja smjena</p><h2>${todayRecord?.start?`Dolazak u ${escapeHtml(todayRecord.start)}`:'Moja smjena'}</h2><p>${escapeHtml(shiftLabel)}</p></div>${pill(shiftStatus)}</div>
+        <dl class="worker-today-grid">${facts.map(([label,value])=>`<div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>
+        ${todayRecord?`<button type="button" class="btn worker-today-action" data-bss-action="openAttendanceRecord(${todayRecord.id})">Otvori današnji zapis</button>`:'<button type="button" class="btn secondary worker-today-action" data-bss-action="navigate(\'mytime\')">Otvori moje sate</button>'}
+      </section>
       <div class="worker-home-workspace">
-        <section class="card worker-today-card">
-          <div class="worker-today-head"><div><span class="worker-kicker">Današnja evidencija</span><h2>${isPresent?'Radni dan je u tijeku':'Nema aktivne prijave'}</h2><p>${shiftLabel}</p></div><span class="worker-presence-dot ${isPresent?'online':''}" aria-hidden="true"></span></div>
-          <div class="worker-today-grid">
-            <button data-bss-action="navigate('mytime')"><span>Prijava</span><b>${escapeHtml(checkIn)}</b><small>Otvori moje sate</small></button>
-            <button data-bss-action="navigate('mytime')"><span>Evidentirano danas</span><b>${escapeHtml(recorded)}</b><small>Pregled evidencije</small></button>
-          </div>
-          <div class="worker-home-links"><button class="btn secondary" data-bss-action="navigate('mytime')">Moji sati</button><button class="btn secondary" data-bss-action="navigate('sharedLeave')">Kalendar</button></div>
+        <section class="card worker-summary-card" aria-labelledby="workerSummaryTitle">
+          <h2 id="workerSummaryTitle">Moj pregled</h2>
+          ${links.map(([target,label,detail,value])=>`<button type="button" class="worker-summary-row" data-bss-action="navigate('${target}')"><span><b>${label}</b><small>${detail}</small></span><span class="worker-summary-value"><strong>${escapeHtml(value)}</strong> <span aria-hidden="true">›</span></span></button>`).join('')}
         </section>
-        <aside class="card worker-summary-card">
-          <div class="worker-summary-head"><span class="worker-kicker">Moj pregled</span><h2>Odsutnosti i zahtjevi</h2></div>
-          <button class="worker-summary-row" data-bss-action="navigate('vacations')"><span><b>Raspoloživi godišnji</b><small>Nakon rezerviranih zahtjeva</small></span><strong>${availableLeave}</strong></button>
-          <button class="worker-summary-row" data-bss-action="openPendingRequests()"><span><b>Otvoreni zahtjevi</b><small>Zahtjevi koji čekaju odluku</small></span><strong>${pending}</strong></button>
-          <button class="btn block" data-bss-action="navigate('requests')">Moji zahtjevi</button>
-        </aside>
+        <section class="card worker-recent-card" aria-labelledby="workerRecentTitle">
+          <h2 id="workerRecentTitle">Zadnji radni dani</h2>
+          ${recentRecords.map(record=>`<button type="button" class="worker-recent-row" data-bss-action="openAttendanceRecord(${record.id})">
+            <time datetime="${escapeHtml(record.date)}">${escapeHtml(isoLabel(record.date))}</time>
+            <span>${escapeHtml(record.start||'—')} – ${escapeHtml(record.end||'—')}</span>
+            ${pill(record.status)}<span aria-hidden="true">›</span>
+          </button>`).join('')||'<p class="empty-state">U ovom mjesecu još nema prethodnih radnih dana.</p>'}
+        </section>
       </div>`;
   }
 
@@ -138,7 +148,7 @@
         icon:'<path d="M7 3h7l4 4v14H7zM14 3v4h4M12.5 10v7m-2.5-2.5 2.5 2.5 2.5-2.5"/>'
       }
     ];
-    return `${title('Početna','Pregled za knjigovodstvo.',pill('Samo čitanje'))}
+    return `${title('Pregled knjigovodstva',month,pill('Samo čitanje'))}
       <section class="card accountant-home-operational"><h2>Obračunski podaci</h2>
         <div class="accountant-actions">${items.map(({key,label,value,action,destination,hint,icon})=>`
           <div class="accountant-action">
