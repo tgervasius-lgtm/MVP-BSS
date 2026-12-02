@@ -2354,7 +2354,7 @@ test('aplikacija povezuje vodič i offline predmemorira cijeli Design System',()
   for(const asset of ['design-system/index.html','design-system/tokens.css','design-system/guide.css','design-system/guide.js']){
     assert.match(serviceWorker,new RegExp(asset.replaceAll('.','\\.')));
   }
-  assert.match(serviceWorker,/bss-backend-mvp-v1-r19/);
+  assert.match(serviceWorker,/bss-backend-mvp-v1-r20/);
 });
 
 test('Brand Book v1.0 pokriva svih devet dogovorenih područja',()=>{
@@ -2418,7 +2418,7 @@ test('aplikacija povezuje Brand Book i cijeli paket radi offline',()=>{
     'bss-presentation-cover.svg','bss-terminal-label.svg',
     'BSS_BRAND-BOOK_v1.0_11.07.2026.pdf'
   ]) assert.match(serviceWorker,new RegExp(asset.replaceAll('.','\\.')));
-  assert.match(serviceWorker,/bss-backend-mvp-v1-r19/);
+  assert.match(serviceWorker,/bss-backend-mvp-v1-r20/);
   assert.match(serviceWorker,/path\.includes\('\/brand-book'\)/);
 });
 
@@ -2520,11 +2520,11 @@ test('Backend MVP učitava API adaptere prije aplikacije i sprema shell za offli
   ]){
     assert.match(serviceWorker,new RegExp(asset.replaceAll('.','\\.')));
   }
-  assert.match(serviceWorker,/bss-backend-mvp-v1-r19/);
+  assert.match(serviceWorker,/bss-backend-mvp-v1-r20/);
 });
 
 test('cache invalidation hotfix osvježava app shell i odmah preuzima otvorene klijente',()=>{
-  assert.match(serviceWorker,/const CACHE_NAME = 'bss-backend-mvp-v1-r19'/);
+  assert.match(serviceWorker,/const CACHE_NAME = 'bss-backend-mvp-v1-r20'/);
   assert.match(serviceWorker,/new Request\(asset,\{cache:'reload'\}\)/);
   assert.match(serviceWorker,/new Request\(request,\{cache:'no-store'\}\)/);
   assert.match(serviceWorker,/new Request\(request,\{cache:'no-cache'\}\)/);
@@ -3186,7 +3186,7 @@ test('render, modal replacement, closing and API logout clear terminal credentia
   app.window.render();app.window.showModal(app.document.querySelector('#modal'));app.window.closeModal();app.window.navigate('terminal');
   assert.equal(cleared,4);
   const bindings=fs.readFileSync('src/adapters/api-bindings.js','utf8');
-  assert.match(bindings,/async function apiLogout\(\)\{\s*authenticationEpoch\+=1;\s*root\.BSSTerminalCredential\?\.clear\(\);\s*try\{await BSS_API\.post/);
+  assert.match(bindings,/async function apiLogout\(\)\{\s*authenticationEpoch\+=1;\s*root\.BSSTerminalCredential\?\.clear\(\);\s*root\.BSSWebAttendance\?\.clear\(\);\s*try\{await BSS_API\.post\('\/auth\/logout'\)/);
 });
 
 test('failed session refresh consumes its response body and never replays the protected request',async()=>{

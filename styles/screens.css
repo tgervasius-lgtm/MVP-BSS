@@ -604,9 +604,18 @@ button.day:hover{outline:2px solid var(--bss-color-accent-text);outline-offset:1
 .worker-today-grid dt{font-size:var(--bss-font-size-sm);color:var(--bss-color-text-muted)}
 .worker-today-grid dd{margin:4px 0 0;font-size:var(--bss-font-size-xl);font-weight:800;font-variant-numeric:tabular-nums}
 .worker-today-action{min-height:var(--bss-control-min-height)}
-.worker-web-attendance{margin-top:16px;padding-top:12px;border-top:1px solid var(--bss-color-border)}
-.worker-web-attendance h3{margin:0 0 6px}
-.worker-web-attendance p{margin:0 0 8px}
+.worker-web-attendance h2{margin:0 0 4px;font-size:var(--bss-font-size-xl)}
+.worker-shift-state{margin:0;font-weight:700}
+.worker-shift-date{margin:4px 0 0;color:var(--bss-color-text-muted)}
+.worker-shift-facts{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.worker-shift-facts dd{font-size:var(--bss-font-size-lg);overflow-wrap:anywhere}
+.worker-shift-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.worker-shift-actions button{min-height:44px}
+.worker-shift-actions .worker-shift-detail{text-decoration:underline;text-underline-offset:3px}
+.worker-shift-primary[aria-disabled="true"]{opacity:.62;cursor:not-allowed}
+#web-attendance-status{width:fit-content;max-width:100%;margin:0 0 10px;font-weight:650}
+#web-attendance-status:empty{margin:0}
+#web-attendance-status:focus{outline:2px solid var(--bss-color-focus);outline-offset:3px}
 .worker-summary-row,.worker-recent-row{
   width:100%;
   display:grid;
@@ -674,6 +683,10 @@ button.day:hover{outline:2px solid var(--bss-color-accent-text);outline-offset:1
 }
 @media(max-width:420px){
   .worker-today-action{width:100%}
+  .worker-shift-actions{align-items:flex-start;flex-direction:column;gap:4px}
+  .worker-web-attendance{padding-inline:22px}
+  .worker-shift-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .worker-shift-last{grid-column:1/-1}
   .vacation-balance-head{display:block}
   .vacation-balance-head .btn{margin-top:10px}
 }

@@ -765,12 +765,13 @@ function viewAdminHome(){
 function viewWorkerHome(){
   const worker=currentWorker(),shift=shiftById(worker.shiftId);
   const ownRequests=state.requests.filter(request=>request.workerId===worker.id);
-  const monthRecords=state.records.filter(record=>record.workerId===worker.id&&record.date.startsWith(CURRENT_MONTH)&&recordVisible(record));
+  const workerRecords=state.records.filter(record=>record.workerId===worker.id&&recordVisible(record));
+  const monthRecords=workerRecords.filter(record=>record.date.startsWith(CURRENT_MONTH));
   const todayRecord=monthRecords.find(record=>record.date===DEMO_TODAY);
   const recentRecords=monthRecords.filter(record=>record.date<DEMO_TODAY).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5);
   const vacationBalance=vacationBalanceSummary(worker.id,Number(DEMO_TODAY.slice(0,4)),state.demoMode);
   return BSS_VIEWS.homeOperational.worker({
-    shift,ownRequests,todayRecord,recentRecords,title,heading:homeTitle(),todayLabel:isoLabel(DEMO_TODAY),
+    shift,ownRequests,todayRecord,recentRecords,workerRecords,today:DEMO_TODAY,title,heading:homeTitle(),todayLabel:isoLabel(DEMO_TODAY),
     pill,isoLabel,escapeHtml,formatMinutes,recordMinutes,vacationBalance
   });
 }
