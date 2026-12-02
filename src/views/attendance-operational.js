@@ -55,7 +55,7 @@
       ['anomaly',data.anomaly,'Anomalije','Redovi koji traže pažnju'],
       ['all',data.total,'Ukupno','Radnici u dopuštenom opsegu']
     ];
-    return `<section class="attendance-operational-kpis" aria-label="Dnevni attendance pokazatelji">${cards.map(([key,value,label,detail])=>`<button class="attendance-op-kpi ${filter===key?'active':''}" data-bss-action="setAttendanceDailyFilter('${key}')" aria-pressed="${filter===key}"><span>${label}</span><b>${value}</b><small>${detail}</small></button>`).join('')}</section>`;
+    return `<div class="attendance-operational-kpis" role="group" aria-label="Filtri dnevne evidencije">${cards.map(([key,value,label,detail])=>`<button class="attendance-op-kpi ${filter===key?'active':''}" data-bss-action="setAttendanceDailyFilter('${key}')" aria-pressed="${filter===key}"><span>${label}</span><b>${value}</b><small>${detail}</small></button>`).join('')}</div>`;
   }
 
   function statusHtml(status,pill){
@@ -90,7 +90,8 @@
     </tr>`).join('');
     const data=metrics(filtered);
     return `<section class="card table-card attendance-operational-card" id="attendanceDaily" tabindex="-1">
-      <div class="table-card-heading"><div><h2>Dnevna evidencija</h2><p>${escapeHtml(isoLabel(today))} · status i anomalija prikazani su odvojeno.</p></div></div>
+      <header class="table-card-heading"><div><h2>Dnevna evidencija</h2><p>${escapeHtml(isoLabel(today))}</p></div></header>
+      ${renderKpis(filter,rows)}
       <div class="table-wrap"><table class="attendance-operational-table"><thead><tr><th>Šifra</th><th>Ime i prezime</th><th>Odjel</th><th>Planirano</th><th>Dolazak</th><th>Odlazak</th><th>Odrađeno</th><th>Saldo</th><th>Status</th><th>Anomalija</th><th></th></tr></thead><tbody>${body||'<tr><td colspan="11"><div class="empty-state">Nema radnika za odabrani dnevni filtar.</div></td></tr>'}</tbody></table></div>
       <div class="table-summary"><span>${filtered.length} prikazano · ${data.anomaly} anomalija</span><span>Izvorni attendance zapisi ostaju nepromijenjeni.</span></div>
     </section>`;
@@ -104,13 +105,121 @@
 
   function render(context){
     const rows=dailyRows(context);
-    return Object.freeze({kpis:renderKpis(activeFilter,rows),table:renderTable(activeFilter,rows,context)});
+    return renderTable(activeFilter,rows,context);
   }
 
-  const attendanceOperational=Object.freeze({dailyRows,metrics,filterRows,setFilter,render});
+  let historyScope=null;
+  let selectedHistoryId=null;
+  let dailyOpen=false;
+
+  function historyDetail(record,context){
+    const {escapeHtml,isoLabel,workerById,shiftById,pill,pendingCorrectionFor}=context;
+    const worker=workerById(record.workerId);
+    const shift=shiftById(worker?.shiftId);
+    return `<button type="button" class="btn secondary attendance-history-back" data-bss-action="closeAttendanceHistoryDetail()">Natrag na zapise</button>
+      <article class="card attendance-history-record">
+        <header class="card-heading"><div><h3>${escapeHtml(worker?.name||'Radnik')}</h3>
+          <p>${escapeHtml(isoLabel(record.date))} · ${escapeHtml(worker?.dept||'—')}</p></div>${pill(record.status)}</header>
+        <table class="attendance-time-comparison" aria-label="Planirana i zabilježena vremena">
+          <thead><tr><th scope="col">Vrijeme</th><th scope="col">Planirano</th><th scope="col">Zabilježeno</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Dolazak</th><td>${escapeHtml(shift?.start||'—')}</td><td>${escapeHtml(record.start||'—')}</td></tr>
+            <tr><th scope="row">Odlazak</th><td>${escapeHtml(shift?.end||'—')}</td><td>${escapeHtml(record.end||'—')}</td></tr>
+          </tbody>
+        </table>
+        ${pendingCorrectionFor(record)?'<p class="pending-note">Korekcija čeka odluku.</p>':''}
+        <button type="button" class="btn" data-bss-action="openAttendanceRecord(${record.id})">Otvori cijeli zapis</button>
+      </article>`;
+  }
+
+  function history(context){
+    const {records,scope,workerById,isoLabel,pill,escapeHtml}=context;
+    if(scope!==historyScope){
+      historyScope=scope;
+      selectedHistoryId=null;
+    }
+    const activeRecord=records.find(record=>record.id===selectedHistoryId);
+    const detail=activeRecord||records[0];
+    if(!detail)return '<p class="card empty-state">Nema zapisa za odabrane kriterije.</p>';
+    return `<div class="attendance-history-workspace" data-detail-open="${Boolean(activeRecord)}">
+      <ul class="attendance-history-list" aria-label="Zapisi radnog vremena">${records.map(record=>`<li>
+        <button type="button" id="attendanceHistory-${record.id}" class="attendance-history-choice" aria-pressed="${record.id===detail.id}"
+          data-bss-action="selectAttendanceHistory(${record.id})">
+          <time datetime="${escapeHtml(record.date)}">${escapeHtml(isoLabel(record.date,false))}</time>
+          <span><b>${escapeHtml(workerById(record.workerId)?.name||'Radnik')}</b><small>${escapeHtml(record.start||'—')} – ${escapeHtml(record.end||'—')}</small></span>
+          ${pill(record.status)}
+        </button>
+      </li>`).join('')}</ul>
+      <section id="attendanceHistoryDetail" class="attendance-history-detail" aria-label="Odabrani zapis" tabindex="-1">${historyDetail(detail,context)}</section>
+    </div>`;
+  }
+
+  function moveHistorySelection(id,next){
+    if(!root.document.getElementById(`attendanceHistory-${id}`))return;
+    const list=root.document.querySelector('.attendance-history-list');
+    const content=root.document.getElementById('content');
+    const listTop=list.scrollTop;
+    const contentTop=content.scrollTop;
+    selectedHistoryId=next;
+    root.render();
+    root.document.getElementById('content').scrollTop=contentTop;
+    const nextList=root.document.querySelector('.attendance-history-list');
+    if(nextList)nextList.scrollTop=listTop;
+    const panel=root.document.getElementById('attendanceHistoryDetail');
+    const button=root.document.getElementById(`attendanceHistory-${id}`);
+    const target=next!==null&&root.matchMedia?.('(max-width:760px)').matches?panel:button;
+    target?.focus({preventScroll:true});
+    target?.scrollIntoView?.({block:'nearest'});
+  }
+
+  function daily(context){
+    return `<details class="attendance-daily-disclosure" ${dailyOpen?'open':''}>
+      <summary>Današnji dolasci i odlasci</summary>${render(context)}
+    </details>`;
+  }
+
+  function workspace(context){
+    const {title,heading,monthLabel,attendanceView,attendanceFilters,escapeHtml,counts,departmentOptions,statusOptions,dailyContext,historyContext,tableHtml}=context;
+    const dailyHtml=daily(dailyContext);
+    const historyHtml=history(historyContext);
+    const tabs=[['review','Za provjeru'],['active','Aktivni danas'],['all','Svi zapisi']];
+    return `${title(heading,monthLabel)}
+      <div class="attendance-filter-card"><div class="filter-bar">
+        <label>Radnik<input id="attSearch" placeholder="Traži po imenu" value="${escapeHtml(attendanceFilters.search)}"></label>
+        <label>Mjesec<input id="attMonth" type="month" value="${attendanceFilters.month}"></label>
+        <label>Odjel<select id="attDept">${departmentOptions(attendanceFilters.department)}</select></label>
+        <label>Status<select id="attStatus">${statusOptions(attendanceFilters.status)}</select></label>
+        <div class="filter-actions"><button class="btn" data-bss-action="applyAttendanceFilters()">Primijeni</button><button class="btn secondary" data-bss-action="clearAttendanceFilters()">Očisti</button></div>
+      </div></div>
+      ${dailyHtml}
+      <section id="attendanceRecords" class="attendance-history" tabindex="-1" aria-labelledby="attendanceHistoryTitle">
+        <div class="attendance-history-heading"><h2 id="attendanceHistoryTitle">Povijest evidencije</h2></div>
+        <div class="attendance-tabs" role="group" aria-label="Prikaz povijesti evidencije">
+          ${tabs.map(([key,label])=>`<button class="${attendanceView===key?'active':''}" aria-pressed="${attendanceView===key}" data-bss-action="setAttendanceView('${key}')">${label} <span>${counts[key]}</span></button>`).join('')}
+        </div>
+        ${historyHtml}
+        <details class="attendance-history-table"><summary>Tablični pregled</summary>
+          ${tableHtml}
+        </details>
+      </section>`;
+  }
+
+  root.document?.addEventListener('toggle',event=>{
+    if(event.target.isConnected&&event.target.matches?.('.attendance-daily-disclosure'))dailyOpen=event.target.open;
+  },true);
+  root.selectAttendanceHistory=id=>moveHistorySelection(id,id);
+  root.closeAttendanceHistoryDetail=()=>{
+    if(selectedHistoryId!==null)moveHistorySelection(selectedHistoryId,null);
+  };
+  const attendanceOperational=Object.freeze({dailyRows,metrics,filterRows,setFilter,render,workspace});
   const views=Object.freeze({...root.BSSCore?.views,attendanceOperational});
   root.BSSCore=Object.freeze({...root.BSSCore,views});
-  root.setAttendanceDailyFilter=next=>{ if(attendanceOperational.setFilter(next)&&typeof root.render==='function')root.render(); };
+  root.setAttendanceDailyFilter=next=>{
+    if(!attendanceOperational.setFilter(next)||typeof root.render!=='function')return;
+    dailyOpen=true;
+    root.render();
+    root.document.querySelector('.attendance-op-kpi[aria-pressed="true"]')?.focus({preventScroll:true});
+  };
 
   if(typeof module==='object'&&module.exports)module.exports=attendanceOperational;
 })(typeof globalThis==='object'?globalThis:window);

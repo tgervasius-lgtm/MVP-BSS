@@ -7,7 +7,7 @@
 @media(max-width:520px){
   .topbar{padding-left:11px;padding-right:11px;gap:8px}.mini-logo{width:39px;height:39px;border-radius:12px}.top-copy h2{font-size:15px}.top-copy p{font-size:10px}.role-badge{padding:7px 8px}.menu-btn{width:39px;height:39px}
   .content{padding:15px 11px calc(101px + var(--bss-safe-area-bottom))}.section-title{align-items:flex-start;flex-direction:column;gap:8px}.section-title h1{font-size:25px}.section-title p{font-size:12px}.section-actions{width:100%;justify-content:flex-start}.card{padding:14px;border-radius:17px;margin-bottom:11px}.card h2{font-size:17px}.stats-grid,.dashboard-kpis{gap:8px}.stat,.kpi-card{border-radius:16px}.form input,.form select,.form textarea,.filter-bar input,.filter-bar select{min-height:46px;border-radius:13px}.btn{min-height:44px;padding:11px 13px}.btn.small{min-height:38px}
-  .bottom-nav{left:7px;right:7px;bottom:calc(7px + var(--bss-safe-area-bottom));height:70px;border-radius:20px}.nav-item{font-size:var(--bss-font-size-xs)}.nav-item .ico{font-size:18px}.toast{left:10px;right:10px;bottom:calc(90px + var(--bss-safe-area-bottom))}
+  .nav-item{font-size:var(--bss-font-size-xs)}.nav-item .ico{font-size:18px}.toast{left:10px;right:10px;bottom:calc(90px + var(--bss-safe-area-bottom))}
   .modal-card{max-height:92dvh}.demo-story-hero{padding:17px}.demo-story-hero h2{font-size:23px}.demo-story-proof b{font-size:17px}.process-step{padding:14px}.demo-story-footer{align-items:stretch;flex-direction:column}.demo-story-footer .btn{width:100%}
   .table-scroll-hint{display:flex;align-items:center;justify-content:flex-end;padding:7px 11px;border-top:1px solid var(--bss-color-border);background:#f7faf8;color:var(--bss-color-accent-text);font-size:var(--bss-font-size-xs);font-weight:900}
   .attendance-summary-values{grid-template-columns:1fr}.attendance-summary-values div,.attendance-summary-values button{display:flex;justify-content:space-between;align-items:center}.attendance-summary-values b{margin:0}
@@ -92,7 +92,7 @@
 @media(min-width:960px){
   .app-shell{grid-template-columns:232px minmax(0,1fr)}
   .desktop-sidebar{
-    background:var(--bss-color-bg-surface);
+    background:var(--bss-color-bg-navigation);
     color:var(--bss-color-text);
     border-right:1px solid var(--bss-color-border);
     padding:18px 12px;
@@ -100,14 +100,14 @@
   .side-brand{padding:2px 8px 18px}
   .side-brand .mini-logo{
     width:36px;height:36px;border-radius:9px;
-    background:#17212b;color:#fff;border-color:#17212b;
+    background:var(--bss-color-brand-mark);color:var(--bss-color-text-on-brand);border-color:var(--bss-color-brand-mark);
   }
   .side-brand b{font-size:15px;color:var(--bss-color-text);letter-spacing:-.01em}
   .side-brand span{color:var(--bss-color-text-muted);letter-spacing:0;text-transform:none;font-size:9px}
   .side-brand .version-chip{display:none}
   .side-role{
     margin:0 4px 12px;padding:10px 11px;border-radius:8px;
-    background:var(--bss-color-bg-subtle);
+    background:var(--bss-color-bg-navigation-active);
     border:1px solid var(--bss-color-border);
     color:var(--bss-color-text-muted)
   }
@@ -166,7 +166,11 @@
 
 /* Reports operational workspace */
 @media(min-width:620px){.report-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}
-@media(min-width:960px){.report-secondary-grid{grid-template-columns:minmax(0,1fr) minmax(300px,.72fr);align-items:start}}
+@media(min-width:620px) and (max-width:1279px){.report-secondary-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
+@media(min-width:1280px){
+  .report-content-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,27%);gap:12px;align-items:start}
+  .report-content-layout .report-secondary-grid{margin-top:0}
+}
 @media(max-width:520px){.report-workspace-title{display:block}.report-scope{text-align:left;min-width:0;margin-top:10px}.report-workspace-head .report-boundary{display:block}.report-workspace-head .report-boundary span{display:block;text-align:left;margin-top:4px}}
 
 
@@ -175,7 +179,6 @@
 
 
 /* Operational home checkpoint */
-@media(max-width:520px){.worker-home-links{display:grid;grid-template-columns:1fr 1fr}}
 
 
 /* Terminal operational checkpoint */
@@ -248,7 +251,7 @@
     font-weight:800;
   }
   .desktop-nav .drawer-item.active{
-    background:var(--bss-color-bg-subtle);
+    background:var(--bss-color-bg-navigation-active);
     color:var(--bss-color-text);
     box-shadow:inset 2px 0 0 var(--bss-color-accent-text);
   }
@@ -265,7 +268,6 @@
   .card{border-radius:8px}
   .stat,.kpi-card{border-radius:7px}
   .form input,.form select,.form textarea,.filter-bar input,.filter-bar select{border-radius:7px}
-  .bottom-nav{border-radius:10px}
   .modal-card{border-radius:12px 12px 0 0}
 }
 @media(min-width:620px) and (max-width:959px){

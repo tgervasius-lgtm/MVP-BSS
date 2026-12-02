@@ -8,6 +8,8 @@ Jezik sučelja: hrvatski
 
 Podržane teme: svijetla i tamna
 
+Svijetla tema aplikacije koristi vlasnički prihvaćenu v94 „Srebro i safir”.
+
 Živi vodič: `/design-system/`
 
 Product scope authority for the later Design Foundation, Figma and Storybook work is
@@ -63,9 +65,9 @@ Nova komponenta ne smije izravno koristiti primitive ako postoji odgovarajući s
 
 ### 3.2. Brand
 
-Primarna brand boja je teal. Za glavnu radnju koristi se `--bss-color-action-primary`; za tekstualni naglasak `--bss-color-accent-text`. Ta dva tokena namjerno nisu ista u tamnoj temi zbog kontrasta.
+Svijetla tema koristi srebrnu radnu plohu `#f0f3f6`, navigaciju `#e4ecf4` i zaglavlje `#f8fafc`. Oznaka BSS je grafitna `#17212b`, a glavna radnja safirna `#1546a5`. Navigacija, oznaka i glavna radnja imaju vlastite uloge u datoteci tokena.
 
-Tekstualni naglasak u svijetloj temi koristi `#0e7479` kako bi i mali tekst aktivne navigacije imao najmanje 4.5:1 kontrast na `--bss-color-accent-soft`. Kontrast se provjerava za stvarni par teksta i površine u obje teme.
+Tekstualni naglasak u svijetloj temi koristi `#275ba8`. Kontrast se provjerava za stvarni par teksta i površine u obje teme.
 
 ### 3.3. Statusi
 

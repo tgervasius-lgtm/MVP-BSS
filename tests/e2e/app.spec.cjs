@@ -41,16 +41,23 @@ async function seriousAxeViolations(page){
 }
 
 for(const role of ['admin','manager','worker','accountant']){
-  test(`${role} otvara svaki dopušteni ekran bez greške i overflowa`,async({page})=>{
+  test(`${role} otvara svaki dopušteni ekran bez greške i overflowa`,async({page},testInfo)=>{
+    const mobile=testInfo.project.name==='mobile-chromium';
+    const widths=mobile?[390,360]:[1366];
+    await page.emulateMedia({colorScheme:'light'});
     const errors=trackErrors(page);
     await loginAs(page,role);
     const screens=await page.evaluate(()=>window.allowedScreens());
     expect(screens.length).toBeGreaterThanOrEqual(3);
-    for(const screen of screens){
-      await page.evaluate(value=>window.navigate(value),screen);
-      await expect(page.locator('#content .screen')).toBeVisible();
-      const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);
-      expect(overflow,`${role}/${screen} ima horizontalni overflow`).toBeLessThanOrEqual(1);
+    for(const width of widths){
+      await page.setViewportSize({width,height:768});
+      for(const screen of screens){
+        await page.evaluate(value=>window.navigate(value),screen);
+        await expect(page.locator('#content .screen')).toBeVisible();
+        await expect(page.locator('#content')).toHaveCSS('background-color','rgb(240, 243, 246)');
+        const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);
+        expect(overflow,`${role}/${screen} na ${width}px ima horizontalni overflow`).toBeLessThanOrEqual(1);
+      }
     }
     const restricted=await page.evaluate(()=>({
       workers:window.allowedScreens().includes('workers'),
@@ -61,6 +68,50 @@ for(const role of ['admin','manager','worker','accountant']){
     expect(errors).toEqual([]);
   });
 }
+
+test('radna početna otvara točan današnji zapis i vraća fokus na radnju',async({page})=>{
+  await page.emulateMedia({colorScheme:'light'});
+  await loginAs(page,'worker');
+  const shift=page.getByRole('region',{name:'Moja smjena'});
+  await expect(shift.locator('dt')).toHaveText(['Dolazak','Odlazak','Evidentirano']);
+  const open=shift.getByRole('button',{name:'Otvori današnji zapis'});
+  await expect(open).toHaveCSS('background-color','rgb(21, 70, 165)');
+  await expect(page.locator('.topbar .mini-logo')).toHaveCSS('background-color','rgb(23, 33, 43)');
+  const attendance=await page.evaluate(()=>state.records.find(record=>record.workerId===window.currentWorker().id&&record.date==='2026-07-10'));
+  expect(attendance).toBeDefined();
+  await open.click();
+  const dialog=page.getByRole('dialog',{name:'Ivan Horvat'});
+  await expect(dialog).toContainText('10. 07. 2026.');
+  await expect(dialog.locator('.record-detail-grid')).toContainText(attendance.start);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(open).toBeFocused();
+});
+
+test('povijest evidencije prikazuje odabrani zapis i na mobitelu vraća fokus na isti red',async({page},testInfo)=>{
+  const mobile=testInfo.project.name==='mobile-chromium';
+  await page.setViewportSize({width:mobile?360:1366,height:768});
+  await loginAs(page,'admin');
+  await page.evaluate(()=>window.navigate('attendance'));
+  const list=page.getByRole('list',{name:'Zapisi radnog vremena'});
+  const record=list.getByRole('button',{name:/Marko Marić/}).first();
+  const detail=page.getByRole('region',{name:'Odabrani zapis'});
+  await record.click();
+  await expect(detail.getByRole('heading',{name:'Marko Marić'})).toBeVisible();
+  await expect(detail.getByRole('table',{name:'Planirana i zabilježena vremena'})).toBeVisible();
+  await detail.getByRole('button',{name:'Otvori cijeli zapis'}).click();
+  await expect(page.getByRole('dialog',{name:'Marko Marić'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  if(mobile){
+    await expect(list).toBeHidden();
+    await detail.getByRole('button',{name:'Natrag na zapise'}).click();
+    await expect(detail).toBeHidden();
+  }else{
+    await expect(list).toBeVisible();
+    await expect(record).toHaveAttribute('aria-pressed','true');
+  }
+  if(mobile)await expect(record).toBeFocused();
+});
 
 test('admin vidi cijelu firmu, a radnik samo svoj godišnji kalendar',async({page})=>{
   await loginAs(page,'admin');
@@ -223,6 +274,7 @@ for(const theme of ['light','dark']){
     await loginAs(page,'admin');
     await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
     await page.evaluate(()=>window.navigate('attendance'));
+    await page.getByText('Današnji dolasci i odlasci',{exact:true}).click();
     await expect(page.getByRole('heading',{name:'Dnevna evidencija',exact:true})).toBeVisible();
     const selector='#attendanceDaily td:nth-child(9) .pill.gray';
     const statuses=page.locator(selector);

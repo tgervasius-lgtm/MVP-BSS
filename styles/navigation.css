@@ -1,5 +1,5 @@
 /* Navigacija i slojevi */
-.bottom-nav{position:absolute;left:12px;right:12px;bottom:calc(12px + var(--bss-safe-area-bottom));height:73px;background:rgba(255,255,255,.96);border:1px solid rgba(255,255,255,.9);border-radius:22px;display:grid;padding:5px;box-shadow:0 17px 42px rgba(19,53,43,.17);backdrop-filter:blur(17px);z-index:8}
+.bottom-nav{position:absolute;inset-inline:0;bottom:0;min-height:calc(60px + var(--bss-safe-area-bottom));border-top:1px solid var(--bss-color-border);display:grid;padding:4px 5px calc(4px + var(--bss-safe-area-bottom));z-index:8}
 .nav-item{background:transparent;color:var(--bss-color-text-muted);border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:var(--bss-font-size-xs);font-weight:850}
 .nav-item .ico{font-size:19px;position:relative}.nav-item.active{background:var(--bss-color-accent-soft);color:var(--bss-color-accent-text)}.nav-item.active:after{content:"";position:absolute;bottom:5px;width:18px;height:2px;border-radius:999px;background:var(--bss-color-accent-text)}
 .nav-item{position:relative}
@@ -39,10 +39,16 @@
   border-radius:6px;
   font-weight:800;
 }
-.drawer-item.active{
-  background:var(--bss-color-bg-subtle);
+.drawer-panel,.bottom-nav{
+  background:var(--bss-color-bg-navigation);
+  border-color:var(--bss-color-border);
+}
+.drawer-item{background:transparent}
+.drawer-item.active,.nav-item.active{
+  background:var(--bss-color-bg-navigation-active);
   color:var(--bss-color-text);
 }
+.drawer-item.active{box-shadow:inset 2px 0 var(--bss-color-accent-text)}
 .drawer-item:hover{
   background:var(--bss-color-bg-hover);
   color:var(--bss-color-text);
@@ -60,5 +66,4 @@
 .role-panel select{border-radius:7px}
 .close-btn{border-radius:7px}
 .role-badge,.menu-btn{border-radius:7px}
-.bottom-nav{border-radius:12px}
 .nav-item{border-radius:8px}

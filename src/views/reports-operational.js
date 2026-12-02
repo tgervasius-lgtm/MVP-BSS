@@ -20,11 +20,12 @@
   }
 
   function render(context){
-    const {currentRole,reportFilters,scopedWorkers,data,REPORT_TYPE_CONFIG,state,title,escapeHtml,departmentOptions,reportPreview,reportHistoryView,authoritativePreviewHtml='',authoritativeMetricsHtml='',authoritativeExport=false}=context;
+    const {currentRole,reportFilters,scopedWorkers,data,REPORT_TYPE_CONFIG,state,title,escapeHtml,departmentOptions,reportPreview,reportHistoryView,periodLifecycleHtml='',authoritativePreviewHtml='',authoritativeMetricsHtml='',authoritativeExport=false}=context;
     const roleText=currentRole==='manager'?'Dodijeljeni odjeli':currentRole==='accountant'?'Pregled i izvoz':'Cijela tvrtka ili uži opseg';
-    return `${title('Izvještaji','Pregled, provjera i izvoz evidencijskih podataka.',currentRole==='accountant'?'<span class="pill gray">Samo čitanje</span>':'')}
+    return `${title('Izvještaji','Pregled i izvoz evidencije',currentRole==='accountant'?'<span class="pill gray">Samo čitanje</span>':'')}
+      ${periodLifecycleHtml}
       <section class="card report-workspace-head">
-        <div class="report-workspace-title"><div><span>Aktivni izvještaj</span><h2>${escapeHtml(data.title)}</h2><p>${escapeHtml(data.description)}</p></div><div class="report-scope"><b>${escapeHtml(data.period)}</b><span>${escapeHtml(data.scope)}</span><small>${escapeHtml(roleText)}</small></div></div>
+        <div class="report-workspace-title"><div><h2>${escapeHtml(data.title)}</h2><p>${escapeHtml(data.description)}</p></div><div class="report-scope"><b>${escapeHtml(data.period)}</b><span>${escapeHtml(data.scope)}</span><small>${escapeHtml(roleText)}</small></div></div>
         <div class="report-boundary"><b>Granica modula</b><span>BSS priprema evidencijske podatke. Ne izračunava plaću, poreze ni doprinose.</span></div>
       </section>
       <section class="card report-filter-card report-workspace-controls">
@@ -32,10 +33,12 @@
         <div class="report-filter-bar"><label><span>Mjesec</span><input id="reportMonth" type="month" value="${reportFilters.month}"></label><label><span>Odjel</span><select id="reportDept" data-bss-change="updateReportDepartment(this.value)">${departmentOptions(reportFilters.department)}</select></label><label><span>Radnik</span><select id="reportWorker"><option value="Svi" ${reportFilters.workerId==='Svi'?'selected':''}>Svi radnici</option>${scopedWorkers.map(worker=>`<option value="${worker.id}" ${String(worker.id)===String(reportFilters.workerId)?'selected':''}>${escapeHtml(worker.name)}</option>`).join('')}</select></label><button class="btn" data-bss-action="applyReportFilters()">Primijeni</button></div>
       </section>
       ${authoritativeMetricsHtml||metrics(data)}
-      ${authoritativePreviewHtml||reportPreview(data)}
+      <div class="report-content-layout">
+        <div>${authoritativePreviewHtml||reportPreview(data)}</div>
       <div class="report-secondary-grid">
         <section class="card report-export"><div class="card-heading"><div><h2>Izvoz</h2><p>Preuzmite podatke za odabrano razdoblje i filtre.</p></div></div><div class="export-file primary-export"><span>XLSX · Excel</span><b>${escapeHtml(data.filenameBase)}.xlsx</b></div><div class="export-file"><span>PDF · službeni pregled</span><b>${escapeHtml(data.filenameBase)}.pdf</b></div><div class="export-file"><span>CSV · UTF-8</span><b>${escapeHtml(data.filenameBase)}.csv</b></div><div class="btns"><button class="btn" data-bss-action="downloadReport('xlsx')" ${(authoritativeExport||data.rows.length)?'':'disabled'}>Preuzmi XLSX</button><button class="btn secondary" data-bss-action="downloadReport('pdf')" ${(authoritativeExport||data.rows.length)?'':'disabled'}>Preuzmi PDF</button><button class="btn secondary" data-bss-action="downloadReport('csv')" ${(authoritativeExport||data.rows.length)?'':'disabled'}>Tehnički CSV</button></div><div class="last-report"><span>Posljednja radnja</span><b>${escapeHtml(state.lastReport)}</b></div></section>
         <section class="card report-quality"><div class="card-heading"><div><h2>Kontrola podataka</h2><p>Provjere prije predaje ili izvoza.</p></div></div>${data.quality.map((item,index)=>`<div class="quality-item"><i>${index+1}</i><span>${escapeHtml(item)}</span></div>`).join('')}</section>
+      </div>
       </div>
       ${reportHistoryView()}`;
   }

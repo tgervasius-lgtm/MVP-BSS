@@ -66,18 +66,24 @@
     if(admin&&period.status==='finalized')actions.push(['close',false],['reopen',false]);
     if(admin&&period.status==='closed')actions.push(['reopen',false]);
     const checksum=period.datasetChecksumSha256?period.datasetChecksumSha256.slice(0,12)+'…':'Nije zaključan';
-    return `<section class="card period-lifecycle-card" aria-label="Mjesečni lifecycle evidencije">
-      <div class="period-lifecycle-head"><div><span>Mjesečni lifecycle</span><h2>${escapeHtml(monthDisplay(periodMonth))}</h2><p>Server-authoritative stanje za finalizaciju i reproducibilne izvještaje.</p></div><label>Mjesec<input id="apiPeriodMonth" type="month" value="${escapeHtml(periodMonth)}" data-bss-change="loadAttendancePeriod(this.value)"></label></div>
-      <div class="period-lifecycle-strip"><div><span>Status</span><b>${escapeHtml(statusLabel(period.status))}</b></div><div><span>Revizija</span><b>${escapeHtml(period.revision)}</b></div><div><span>Otvoreni blocker-i</span><b>${Number(period.unresolved?.total||0)}</b></div><div><span>Dataset checksum</span><b class="period-checksum">${escapeHtml(checksum)}</b></div></div>
+    return `<section class="card period-lifecycle-card" aria-labelledby="periodLifecycleTitle">
+      <header class="period-lifecycle-head">
+        <div><h2 id="periodLifecycleTitle">Mjesečno zatvaranje</h2><p>${escapeHtml(monthDisplay(periodMonth))}</p><p class="period-status"><span>Status</span> <b>${escapeHtml(statusLabel(period.status))}</b></p></div>
+        <div class="period-lifecycle-controls">
+          <label>Mjesec<input id="apiPeriodMonth" type="month" value="${escapeHtml(periodMonth)}" data-bss-change="loadAttendancePeriod(this.value)"></label>
+          ${admin&&actions.length?`<div class="btns period-lifecycle-actions">${actions.map(([action,disabled])=>`<button class="btn ${action==='reopen'?'secondary':''}" data-bss-action="openPeriodTransition('${action}')" ${disabled?'disabled':''}>${escapeHtml(actionLabel(action))}</button>`).join('')}</div>`:''}
+        </div>
+      </header>
+      ${blocked&&period.status==='review'?'<div class="notice danger">Za finalizaciju treba riješiti zapise, korekcije ili usklađenja navedena ispod.</div>':''}
+      <div class="period-lifecycle-strip"><div><span>Revizija</span><b>${escapeHtml(period.revision)}</b></div><div><span>Neriješene stavke</span><b>${Number(period.unresolved?.total||0)}</b></div><div><span>Kontrolni sažetak podataka</span><b class="period-checksum">${escapeHtml(checksum)}</b></div></div>
       <div class="period-lifecycle-body">
         <div class="period-blocker-list">${blockerRows().map(([label,value])=>`<div><span>${escapeHtml(label)}</span><b class="${value?'negative':'positive'}">${value}</b></div>`).join('')}</div>
         <div class="period-provenance"><span>Provenance</span><b>${escapeHtml(period.provenanceStatus||'none')}</b><small>${period.datasetVersion?`Dataset ${escapeHtml(period.datasetVersion)}`:'Dataset nastaje tek pri finalizaciji.'}</small>${period.lastReason?`<small>Zadnji razlog: ${escapeHtml(period.lastReason)}</small>`:''}</div>
       </div>
-      ${admin?`<div class="btns period-lifecycle-actions">${actions.map(([action,disabled])=>`<button class="btn ${action==='reopen'?'secondary':''}" data-bss-action="openPeriodTransition('${action}')" ${disabled?'disabled':''}>${escapeHtml(actionLabel(action))}</button>`).join('')||'<span class="small-muted">Za trenutno stanje nema nove tranzicije.</span>'}</div>`:'<div class="notice info period-readonly">Lifecycle je samo za čitanje. Tranzicije su Admin-only i server ih dodatno autorizira.</div>'}
-      ${blocked&&period.status==='review'?'<div class="notice danger">Finalizacija je blokirana dok server prijavljuje neriješene attendance, korekcijske ili terminalske stavke.</div>':''}
+      ${admin?'':'<div class="notice info period-readonly">Samo pregled. Administrator mijenja stanje mjeseca.</div>'}
     </section>`;
   }
-  function viewReports(){return `${card()}${callbacks.baseViewReports()}`;}
+  function viewReports(){return callbacks.baseViewReports(card());}
   async function applyReportFilters(){
     callbacks.baseApplyReportFilters();
     if(['admin','manager','accountant'].includes(currentRole))await load(reportFilters.month);

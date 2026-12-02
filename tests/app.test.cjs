@@ -314,7 +314,7 @@ test('worker dashboard renders the server balance including zero and missing dat
   app.evaluate(`state.demoMode=false;
     currentWorker().leaveBalance={year:2026,allowanceDays:5,approvedDays:0,plannedDays:5,remainingDays:5,availableDays:0};
     render();`);
-  const available=()=>app.document.querySelector('.worker-summary-row strong').textContent.trim();
+  const available=()=>app.document.querySelector('.worker-summary-row[data-bss-action="navigate(\'vacations\')"] strong').textContent.trim();
   assert.equal(available(),'0 dana');
   app.evaluate(`currentWorker().leaveBalance.availableDays=2; render();`);
   assert.equal(available(),'2 dana');
@@ -440,8 +440,9 @@ test('UX/UI Cleanup v1.1 koristi tablice i kompaktne informacijske sažetke bez 
   assert.doesNotMatch(homeText,/Završeni sati u srpnju|Moji zadnji zapisi|Brze akcije/);
   assert.ok(worker.document.querySelector('.worker-home-workspace'));
   assert.ok(worker.document.querySelector('.worker-today-card'));
-  assert.equal(worker.document.querySelectorAll('.worker-today-grid>button[data-bss-action]').length,2);
-  assert.equal(worker.document.querySelectorAll('.worker-summary-row[data-bss-action]').length,2);
+  assert.equal(worker.document.querySelectorAll('.worker-today-grid dt').length,3);
+  assert.ok(worker.document.querySelector('.worker-today-card .worker-today-action[data-bss-action]'));
+  assert.equal(worker.document.querySelectorAll('.worker-summary-row[data-bss-action]').length,4);
   worker.window.navigate('mytime');
   assert.ok(worker.document.querySelector('.mytime-summary-card'));
   assert.ok(worker.document.querySelector('.mytime-summary-grid>button[data-bss-action]'));
@@ -487,7 +488,7 @@ test('svaki KPI i kompaktni brojčani sažetak ima drill-down bez slijepih karti
   assert.match(document.querySelector('.request-tabs button.active').textContent,/Na čekanju/);
 
   const summarySelectors=[
-    '.home-summary-strip>.home-summary-item','.worker-today-grid>*','.worker-summary-row','.attendance-operational-kpis>.attendance-op-kpi',
+    '.home-summary-strip>.home-summary-item','.worker-today-card .worker-today-action','.worker-summary-row','.attendance-operational-kpis>.attendance-op-kpi',
     '.data-summary-metrics>*','.vacation-balance-grid>*','.admin-kpis>*','.terminal-kpis>*'
   ].join(',');
   for(const role of ['admin','manager','worker','accountant']){
@@ -724,8 +725,8 @@ test('login auth shell koristi neutralni enterprise treatment bez promjene login
   assert.ok(document.querySelector('#loginPassword'));
   assert.ok(document.querySelector('.primary-login'));
   assert.match(styles,/enterprise auth shell/);
-  assert.match(styles,/background:#f5f7fa/);
-  assert.match(styles,/background:#17212b/);
+  assert.match(styles,/\.login\{[^}]*background:var\(--bss-color-bg-canvas\)/);
+  assert.match(styles,/\.mark\{[^}]*background:var\(--bss-color-brand-mark\)/);
 });
 
 test('Početna operational checkpoint koristi enterprise workspace grammar i čuva drill-down akcije',()=>{
@@ -736,7 +737,7 @@ test('Početna operational checkpoint koristi enterprise workspace grammar i ču
   assert.ok(admin.document.querySelector('[data-kpi="review"]'));
   const worker=boot('worker');
   assert.doesNotMatch(worker.document.querySelector('#content').textContent,/Marko Marić|Petra Novak|Ana Kovač/);
-  assert.match(worker.document.querySelector('.worker-home-workspace').textContent,/Kalendar/);
+  assert.match(worker.document.querySelector('.worker-home-workspace').textContent,/Moji dokumenti/);
   const accountant=boot('accountant');
   assert.match(accountant.document.querySelector('#content').textContent,/Samo čitanje/);
 });
@@ -760,7 +761,7 @@ test('owner readability sweep koristi frozen Design System tipografsku skalu za 
   assert.match(styles,/Owner visual readability sweep/);
   assert.match(styles,/worker-today-head p\{[\s\S]*?font-size:var\(--bss-font-size-sm\)/);
   assert.match(styles,/workers-table td:nth-child\(5\)>small\{[\s\S]*?font-size:var\(--bss-font-size-sm\)/);
-  assert.match(styles,/worker-today-grid span,[\s\S]*?font-size:var\(--bss-font-size-xs\)/);
+  assert.match(styles,/worker-today-grid dt\{[\s\S]*?font-size:var\(--bss-font-size-sm\)/);
   assert.match(styles,/\.pill\{[\s\S]*?font-size:var\(--bss-font-size-xs\)/);
   assert.match(styles,/th\{[\s\S]*?font-size:var\(--bss-font-size-xs\)/);
   assert.match(styles,/\.nav-item\{[\s\S]*?font-size:var\(--bss-font-size-xs\)/);
@@ -780,7 +781,7 @@ test('owner visual review fixes razdvajaju smjenu, worker facts i demo alate',()
   assert.match(demoTools.querySelector('summary').textContent,/nije dio korisničkog sučelja/);
   const worker=boot('worker');
   assert.ok(worker.document.querySelector('.worker-home-workspace'));
-  assert.equal(worker.document.querySelectorAll('.worker-today-grid>button').length,2);
+  assert.deepEqual(Array.from(worker.document.querySelectorAll('.worker-today-grid dt'),item=>item.textContent),['Dolazak','Odlazak','Evidentirano']);
   assert.match(worker.document.querySelector('.worker-summary-card').textContent,/Raspoloživi godišnji/);
 });
 
@@ -1723,7 +1724,7 @@ test('glavni sadržaj, tablice i naslov stranice imaju završnu pristupačnu sem
   assert.equal(document.querySelector('.skip-link').getAttribute('href'),'#content');
   assert.equal(document.title,'Početna | BSS 3.0');
   window.navigate('attendance');
-  assert.equal(document.title,'Evidencija dolazaka | BSS 3.0');
+  assert.equal(document.title,'Evidencija | BSS 3.0');
   const regions=[...document.querySelectorAll('.table-wrap')];
   assert.ok(regions.length>=1);
   assert.ok(regions.every(region=>region.getAttribute('role')==='region'&&region.tabIndex===0));
@@ -1897,7 +1898,7 @@ test('contract gap #227 veže attendance lifecycle i recalculation na postojeći
   assert.match(lifecycle,/currentPeriod\.data\.status!=='open'/);
   assert.match(lifecycle,/Preračun je dopušten samo u otvorenom periodu/);
   assert.match(lifecycle,/if\(record\.status==='Ispravljeno'\)/);
-  assert.match(lifecycle,/Lifecycle je samo za čitanje\. Tranzicije su Admin-only/);
+  assert.match(lifecycle,/Samo pregled\. Administrator mijenja stanje mjeseca/);
   assert.match(bindings,/BSSAttendanceLifecycle\?\.configure/);
   assert.match(html,/src\/adapters\/api-attendance-lifecycle\.js/);
   assert.match(styles,/Contract gap #227 — attendance period lifecycle/);
@@ -2266,10 +2267,16 @@ test('R5 učitava CSS slojeve istim redoslijedom i sprema ih za offline rad',()=
 });
 
 test('ključni tekst i statusi Design Systema zadovoljavaju WCAG AA kontrast',()=>{
-  assert.match(designTokens,/--bss-color-text-muted: #667085/);
+  assert.equal(hexToken(designTokens,'--bss-color-bg-canvas'),'#f0f3f6');
+  assert.equal(hexToken(designTokens,'--bss-color-bg-navigation'),'#e4ecf4');
+  assert.equal(hexToken(designTokens,'--bss-color-action-primary'),'#1546a5');
+  assert.equal(hexToken(designTokens,'--bss-color-brand-mark'),'#17212b');
   assert.equal(hexToken(designTokens,'--bss-color-success-600'),'#067647');
   const pairs=[
     ['--bss-color-accent-text','--bss-color-accent-soft'],
+    ['--bss-color-text-muted','--bss-color-bg-canvas'],
+    ['--bss-color-text','--bss-color-bg-navigation'],
+    ['--bss-color-neutral-0','--bss-color-action-primary'],
     ['--bss-color-neutral-600','--bss-color-neutral-50'],
     ['--bss-color-success-600','--bss-color-success-100'],
     ['--bss-color-warning-700','--bss-color-warning-100'],
@@ -2347,7 +2354,7 @@ test('aplikacija povezuje vodič i offline predmemorira cijeli Design System',()
   for(const asset of ['design-system/index.html','design-system/tokens.css','design-system/guide.css','design-system/guide.js']){
     assert.match(serviceWorker,new RegExp(asset.replaceAll('.','\\.')));
   }
-  assert.match(serviceWorker,/bss-backend-mvp-v1-r17/);
+  assert.match(serviceWorker,/bss-backend-mvp-v1-r18/);
 });
 
 test('Brand Book v1.0 pokriva svih devet dogovorenih područja',()=>{
@@ -2411,7 +2418,7 @@ test('aplikacija povezuje Brand Book i cijeli paket radi offline',()=>{
     'bss-presentation-cover.svg','bss-terminal-label.svg',
     'BSS_BRAND-BOOK_v1.0_11.07.2026.pdf'
   ]) assert.match(serviceWorker,new RegExp(asset.replaceAll('.','\\.')));
-  assert.match(serviceWorker,/bss-backend-mvp-v1-r17/);
+  assert.match(serviceWorker,/bss-backend-mvp-v1-r18/);
   assert.match(serviceWorker,/path\.includes\('\/brand-book'\)/);
 });
 
@@ -2513,11 +2520,11 @@ test('Backend MVP učitava API adaptere prije aplikacije i sprema shell za offli
   ]){
     assert.match(serviceWorker,new RegExp(asset.replaceAll('.','\\.')));
   }
-  assert.match(serviceWorker,/bss-backend-mvp-v1-r17/);
+  assert.match(serviceWorker,/bss-backend-mvp-v1-r18/);
 });
 
 test('cache invalidation hotfix osvježava app shell i odmah preuzima otvorene klijente',()=>{
-  assert.match(serviceWorker,/const CACHE_NAME = 'bss-backend-mvp-v1-r17'/);
+  assert.match(serviceWorker,/const CACHE_NAME = 'bss-backend-mvp-v1-r18'/);
   assert.match(serviceWorker,/new Request\(asset,\{cache:'reload'\}\)/);
   assert.match(serviceWorker,/new Request\(request,\{cache:'no-store'\}\)/);
   assert.match(serviceWorker,/new Request\(request,\{cache:'no-cache'\}\)/);
@@ -2878,7 +2885,7 @@ test('mjesečni period ignorira zakašnjeli odgovor i ne potvrđuje drugi mjesec
   vm.runInContext(fs.readFileSync('src/adapters/api-attendance-lifecycle.js','utf8'),context);
   const lifecycle=context.BSSAttendanceLifecycle;
   lifecycle.configure({
-    baseViewReports:()=>'',revisionHeaders:revision=>({'If-Match':revision}),
+    baseViewReports:lifecycleHtml=>lifecycleHtml,revisionHeaders:revision=>({'If-Match':revision}),
     mutateApi:action=>action(),apiMessage:error=>error.message
   });
   const respond=(month,revision)=>reads.get(`/attendance-periods/2026/${month}`)({data:{revision,status:'open'}});
