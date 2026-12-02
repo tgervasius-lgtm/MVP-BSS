@@ -604,6 +604,9 @@ button.day:hover{outline:2px solid var(--bss-color-accent-text);outline-offset:1
 .worker-today-grid dt{font-size:var(--bss-font-size-sm);color:var(--bss-color-text-muted)}
 .worker-today-grid dd{margin:4px 0 0;font-size:var(--bss-font-size-xl);font-weight:800;font-variant-numeric:tabular-nums}
 .worker-today-action{min-height:var(--bss-control-min-height)}
+.worker-web-attendance{margin-top:16px;padding-top:12px;border-top:1px solid var(--bss-color-border)}
+.worker-web-attendance h3{margin:0 0 6px}
+.worker-web-attendance p{margin:0 0 8px}
 .worker-summary-row,.worker-recent-row{
   width:100%;
   display:grid;

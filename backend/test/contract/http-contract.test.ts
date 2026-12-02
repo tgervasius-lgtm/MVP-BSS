@@ -722,7 +722,7 @@ test("all Backend MVP Phase B operations exist in OpenAPI and resolve to Fastify
   const app = await buildApp({ config, authService: new FakeAuthService(), phaseAService: new FakePhaseAService(), logger: false });
   t.after(() => app.close());
   const expected = new Set([
-    "login", "refreshSession", "acceptInvitation", "logout", "getSessionContext", "getDashboardSummary", "getOrganization", "updateOrganization",
+    "login", "refreshSession", "acceptInvitation", "logout", "getSessionContext", "getMyWebAttendanceState", "recordMyWebAttendanceEvent", "getDashboardSummary", "getOrganization", "updateOrganization",
     "listDepartments", "createDepartment", "updateDepartment", "listHolidays", "replaceHolidaysForYear", "listUsers", "inviteUser",
     "updateUser", "listWorkers", "createWorker", "getWorker", "updateWorker", "deactivateWorker", "activateWorker",
     "listShifts", "createShift", "updateShift", "listWorkerRfidCards", "assignWorkerRfidCard", "blockRfidCard",
@@ -750,7 +750,7 @@ test("all Backend MVP Phase B operations exist in OpenAPI and resolve to Fastify
   }
   assert.deepEqual([...expected].filter((operation) => !actual.has(operation)), []);
   const metadata = (document as { info?: { version?: string; "x-bss-status"?: string } }).info;
-  assert.equal(metadata?.version, "1.8.0");
+  assert.equal(metadata?.version, "1.9.0");
   assert.equal(metadata?.["x-bss-status"], "MVP_IMPLEMENTED");
   assert.equal(document.paths["/terminal/v1/events/batch"]?.post?.operationId, "ingestTerminalEventBatch");
 });
@@ -764,7 +764,7 @@ test("every route-level rate limiter has the shared OpenAPI 429 contract", async
       property.name.text === name
     );
   const limitedRoutes = new Set<string>();
-  for (const file of ["auth.ts", "phase-a.ts", "mvp.ts", "attendance-periods.ts", "documents.ts", "worker-imports.ts", "onboarding.ts"]) {
+  for (const file of ["auth.ts", "phase-a.ts", "mvp.ts", "attendance-periods.ts", "documents.ts", "worker-imports.ts", "onboarding.ts", "web-attendance.ts"]) {
     const path = join(repositoryRoot, "backend/src/http/routes", file);
     const sourceText = await readFile(path, "utf8");
     const source = ts.createSourceFile(path, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
@@ -848,8 +848,8 @@ test("OpenAPI v1 and the post-freeze screen map preserve ownership and explicit 
       .map(([, operation]) => operation.operationId)
       .filter((operationId): operationId is string => typeof operationId === "string")
   );
-  assert.equal(Object.keys(paths).length, 69);
-  assert.equal(operationIds.length, 82);
+  assert.equal(Object.keys(paths).length, 70);
+  assert.equal(operationIds.length, 84);
   assert.equal(new Set(operationIds).size, operationIds.length);
 
   const nonSessionOperations = new Set(["login", "refreshSession", "acceptInvitation", "ingestTerminalEventBatch", "terminalHeartbeat"]);
@@ -905,9 +905,9 @@ test("OpenAPI v1 and the post-freeze screen map preserve ownership and explicit 
     authority: "NOT_CURRENT_PRODUCT_AUTHORITY"
   });
   assert.equal(screenMap.repositoryBaseline, "bd376510d6bd11b588b65c8e37b3146d5de6ef2b");
-  assert.equal(screenMap.openapi.version, "1.8.0");
-  assert.equal(screenMap.openapi.paths, 69);
-  assert.equal(screenMap.openapi.operations, 82);
+  assert.equal(screenMap.openapi.version, "1.9.0");
+  assert.equal(screenMap.openapi.paths, 70);
+  assert.equal(screenMap.openapi.operations, 84);
   const canonicalOpenApiSource = source.replace(/\r\n/g, "\n");
   assert.equal(screenMap.openapi.sha256, createHash("sha256").update(canonicalOpenApiSource).digest("hex"));
   assert.deepEqual(screenMap.contractGatesBeforeDesignFoundationPhaseB, ["ISSUE_157_BSS_OS_REVIEW_AND_MERGE"]);

@@ -1,6 +1,5 @@
 (function installApiBindings(root){
   'use strict';
-
   const apiRole={Administrator:'admin',Voditelj:'manager',Radnik:'worker',Knjigovođa:'accountant'};
   const typeCode={'Godišnji odmor':'annual_leave','Slobodan dan':'free_day'};
   let authenticationEpoch=0;
@@ -31,6 +30,7 @@
     if(currentRole==='manager')ROLE_CONFIG.manager.departments=state.departments.map(item=>item.name);
     await root.BSSAttendanceLifecycle?.hydrate();
     await root.BSSReportAuthority?.hydrate();
+    await root.BSSWebAttendance?.hydrate(sessionContext);
     logged=true;apiError='';
     return hydrated;
   }
@@ -340,6 +340,7 @@
   });
   root.BSSTerminalReconciliation?.configure({refresh:refreshApi});
   root.BSSTerminalCredential?.configure({refresh:refreshApi});
+  root.BSSWebAttendance?.configure({session:()=>logged&&!state.demoMode?sessionContext:null,refresh:refreshApi,changed:()=>{if(screen==='home')render();}});
   root.BSSWorkerImports?.configure({
     context:()=>({organizationId:sessionContext?.organization?.id,userId:sessionContext?.user?.id,role:currentRole,logged,api:root.BSS_API_ACTIVE&&!state.demoMode}),
     changed:focus=>{
@@ -395,6 +396,5 @@
     toggleTerminalConnection:disabledDemoAction,syncOfflineQueue:disabledDemoAction,toggleDemoMode:disabledDemoAction,resetDemo:disabledDemoAction
     });
   }
-
   void bootstrapApi();
 })(typeof globalThis==='object'?globalThis:window);

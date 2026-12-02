@@ -26,6 +26,7 @@ import { PgAttendancePeriodService } from "./pg-attendance-period-service.js";
 import { PgPhaseAService } from "./pg-phase-a-service.js";
 import { approvedLeaveRangesSql, leaveBalanceWorkingDaysSql } from "./covered-leave-read-sql.js";
 import { PgReportService } from "./pg-report-service.js";
+import { requireTerminalPairingAllowed } from "./pg-web-attendance-service.js";
 import {
   attendancePeriodParts,
   attendancePeriodState,
@@ -789,6 +790,7 @@ export class PgMvpService extends PgPhaseAService implements MvpService {
     const credential = createOpaqueToken();
     const encrypted = encryptDeviceCredential(this.config.deviceCredentialEncryptionKey, credential);
     return withTenant(this.mvpPool, actor, requestId, async (client) => {
+      await requireTerminalPairingAllowed(client, actor.organizationId);
       const terminal = await client.query<TerminalRow>(
         `INSERT INTO terminals (organization_id, name, location, status)
          VALUES ($1, $2, $3, 'offline')

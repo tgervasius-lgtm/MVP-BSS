@@ -1,3 +1,4 @@
+import type { TenantTransaction } from "../db/tenant.js";
 import { AppError } from "../domain/errors.js";
 import type {
   AttendanceCalculationVersion,
@@ -7,6 +8,7 @@ import type {
 } from "./contracts.js";
 
 export const ATTENDANCE_CALCULATION_VERSION: AttendanceCalculationVersion = "attendance-v1";
+export const MAX_ATTENDANCE_INTERVAL_HOURS = 16;
 
 export type CompleteConfigurationSnapshot = {
   provenanceStatus: "complete";
@@ -40,6 +42,7 @@ export type AttendanceRow = {
   worked_minutes: number;
   planned_minutes: number;
   status: AttendanceStatus;
+  capture_source: "terminal" | "web";
   calculation_version: AttendanceCalculationVersion | "legacy-unversioned";
   configuration_snapshot: ConfigurationSnapshot | string;
   current_calculation_id: string | null;
@@ -49,7 +52,7 @@ export type AttendanceRow = {
 };
 
 export const attendanceSelect = `SELECT a.id, a.worker_id, a.work_date::text, a.shift_snapshot, a.check_in, a.check_out,
-  a.break_minutes, a.worked_minutes, a.planned_minutes, a.status, a.calculation_version,
+  a.break_minutes, a.worked_minutes, a.planned_minutes, a.status, a.capture_source, a.calculation_version,
   a.configuration_snapshot, a.current_calculation_id, a.revision,
   COALESCE((SELECT c.source_event_ids FROM attendance_calculations c
     WHERE c.id = a.current_calculation_id), ARRAY[]::uuid[]) AS source_event_ids,
@@ -162,7 +165,7 @@ export function attendanceView(row: AttendanceRow): AttendanceDayView {
     plannedMinutes: row.planned_minutes,
     balanceMinutes: row.worked_minutes - row.planned_minutes,
     status: row.status,
-    source: row.status === "corrected" ? "approved_correction" : "terminal",
+    source: row.status === "corrected" ? "approved_correction" : row.capture_source,
     provenance: {
       status: complete ? "complete" : "legacy_unavailable",
       calculationId: row.current_calculation_id,
@@ -184,4 +187,43 @@ export function attendanceTimezone(row: AttendanceRow): string {
     throw new AppError("CONFLICT", "Evidencija nema dokazivu povijesnu vremensku zonu.");
   }
   return configuration.timezone.name;
+}
+
+export function withCurrentCalculation(row: AttendanceRow, calculationId: string, sourceEventIds: string[]): AttendanceRow {
+  return { ...row, current_calculation_id: calculationId, source_event_ids: sourceEventIds };
+}
+
+export async function insertCalculation(
+  client: TenantTransaction,
+  input: {
+    id: string;
+    organizationId: string;
+    attendanceDayId: string;
+    configuration: CompleteConfigurationSnapshot;
+    sourceEventIds: string[];
+    before: AttendanceDayView | null;
+    after: AttendanceDayView;
+    reason: string;
+    actorType: "terminal" | "user";
+    actorId: string;
+    supersedesId: string | null;
+    workDate: string;
+    requestId: string;
+  }
+): Promise<void> {
+  await client.query(
+    `INSERT INTO attendance_calculations (
+       id, organization_id, attendance_day_id, calculation_version, configuration_snapshot,
+       source_event_ids, before_json, after_json, reason, actor_type, actor_id,
+       supersedes_id, affected_from, affected_to, request_id
+     ) VALUES ($1, $2, $3, $4, $5::jsonb, $6::uuid[], $7::jsonb, $8::jsonb,
+       $9, $10, $11, $12, $13::date, $13::date, $14)`,
+    [
+      input.id, input.organizationId, input.attendanceDayId, ATTENDANCE_CALCULATION_VERSION,
+      JSON.stringify({ ...input.configuration, eventTimeInterpretations: input.after.provenance.eventTimeInterpretations }), input.sourceEventIds,
+      input.before ? JSON.stringify(input.before) : null, JSON.stringify(input.after),
+      input.reason, input.actorType, input.actorId, input.supersedesId, input.workDate, input.requestId
+    ]
+  );
+  await client.query("UPDATE attendance_days SET current_calculation_id = $2 WHERE id = $1", [input.attendanceDayId, input.id]);
 }

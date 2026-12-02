@@ -209,7 +209,7 @@ export type AttendanceDayView = {
   plannedMinutes: number;
   balanceMinutes: number;
   status: AttendanceStatus;
-  source: "terminal" | "approved_correction";
+  source: "terminal" | "web" | "approved_correction";
   provenance: AttendanceProvenance;
   revision: string;
 };

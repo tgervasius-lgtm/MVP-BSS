@@ -117,6 +117,7 @@
         <div class="worker-today-head"><div><p>Današnja smjena</p><h2>${todayRecord?.start?`Dolazak u ${escapeHtml(todayRecord.start)}`:'Moja smjena'}</h2><p>${escapeHtml(shiftLabel)}</p></div>${pill(shiftStatus)}</div>
         <dl class="worker-today-grid">${facts.map(([label,value])=>`<div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>
         ${todayRecord?`<button type="button" class="btn worker-today-action" data-bss-action="openAttendanceRecord(${todayRecord.id})">Otvori današnji zapis</button>`:'<button type="button" class="btn secondary worker-today-action" data-bss-action="navigate(\'mytime\')">Otvori moje sate</button>'}
+        ${root.BSSWebAttendance?.markup(escapeHtml)||''}
       </section>
       <div class="worker-home-workspace">
         <section class="card worker-summary-card" aria-labelledby="workerSummaryTitle">

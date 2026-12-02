@@ -115,10 +115,19 @@
         attendance:getAllPages(api,'/attendance',range),terminals:api.get('/terminals')
       });
     }else if(role==='worker'&&session.effectiveScope.selfWorkerId){
+      const workerPath=`/workers/${session.effectiveScope.selfWorkerId}`;
+      const attendancePath=`${workerPath}/attendance`;
+      const currentAttendance=getAllPages(api,attendancePath,range);
+      const previousYear=Number(year)-1;
+      // A December overnight shift may finish in January and still belongs in December.
+      const attendance=session.organization.webAttendanceBinding&&today.slice(5,7)==='01'&&previousYear>=2020
+        ?Promise.all([currentAttendance,getAllPages(api,attendancePath,{
+          from:`${previousYear}-12-01`,to:`${previousYear}-12-31`
+        })]).then(([current,previous])=>({...current,items:[...current.items,...previous.items]}))
+        :currentAttendance;
       Object.assign(tasks,{
         departments:api.get('/departments'),shifts:api.get('/shifts'),
-        selfWorker:api.get(`/workers/${session.effectiveScope.selfWorkerId}`),
-        attendance:getAllPages(api,`/workers/${session.effectiveScope.selfWorkerId}/attendance`,range)
+        selfWorker:api.get(workerPath),attendance
       });
     }
     if(role==='admin')Object.assign(tasks,{organization:api.get('/organization'),users:getAllPages(api,'/users'),audit:getAllPages(api,'/audit-events',range)});

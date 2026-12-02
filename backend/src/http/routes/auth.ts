@@ -1,6 +1,8 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { AppConfig } from "../../config.js";
 import { AppError } from "../../domain/errors.js";
+import type { SessionContext } from "../../domain/types.js";
+import type { PgWebAttendanceService } from "../../services/pg-web-attendance-service.js";
 import type { AuthService, RequestMetadata } from "../../services/contracts.js";
 import type { Authenticate } from "../app.js";
 
@@ -8,6 +10,7 @@ type Dependencies = Readonly<{
   config: AppConfig;
   authService: AuthService;
   authenticate: Authenticate;
+  webAttendance?: PgWebAttendanceService;
 }>;
 
 const loginBodySchema = {
@@ -27,7 +30,12 @@ function requestMetadata(request: FastifyRequest): RequestMetadata {
 }
 
 export async function registerAuthRoutes(app: FastifyInstance, dependencies: Dependencies): Promise<void> {
-  const { config, authService, authenticate } = dependencies;
+  const { config, authService, authenticate, webAttendance } = dependencies;
+
+  async function sessionContext(context: SessionContext, requestId: string): Promise<SessionContext> {
+    const binding = await webAttendance?.bindingForSession(context, requestId);
+    return binding ? { ...context, organization: { ...context.organization, webAttendanceBinding: binding } } : context;
+  }
   const accessCookie = {
     path: "/",
     httpOnly: true,
@@ -48,9 +56,10 @@ export async function registerAuthRoutes(app: FastifyInstance, dependencies: Dep
     { schema: { body: loginBodySchema }, config: { rateLimit: { max: 5, timeWindow: "1 minute" } } },
     async (request, reply) => {
       const result = await authService.login(request.body.email, request.body.password, requestMetadata(request));
+      const context = await sessionContext(result.context, request.id);
       reply.setCookie("bss_session", result.tokens.accessToken, accessCookie);
       reply.setCookie("bss_refresh", result.tokens.refreshToken, refreshCookie);
-      return reply.send(result.context);
+      return reply.send(context);
     }
   );
 
@@ -72,9 +81,10 @@ export async function registerAuthRoutes(app: FastifyInstance, dependencies: Dep
     },
     async (request, reply) => {
       const result = await authService.acceptInvitation(request.body.token, request.body.password, requestMetadata(request));
+      const context = await sessionContext(result.context, request.id);
       reply.setCookie("bss_session", result.tokens.accessToken, accessCookie);
       reply.setCookie("bss_refresh", result.tokens.refreshToken, refreshCookie);
-      return reply.send(result.context);
+      return reply.send(context);
     }
   );
 
@@ -122,7 +132,7 @@ export async function registerAuthRoutes(app: FastifyInstance, dependencies: Dep
     { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } },
     async (request) => {
       const { context } = await authenticate(request);
-      return context;
+      return sessionContext(context, request.id);
     }
   );
 }

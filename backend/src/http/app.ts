@@ -10,6 +10,8 @@ import { registerWorkerImportRoutes } from "./routes/worker-imports.js";
 import type { ActorContext, SessionContext } from "../domain/types.js";
 import type { AuthService, MvpService } from "../services/contracts.js";
 import { registerAuthRoutes } from "./routes/auth.js";
+import { registerWebAttendanceRoutes } from "./routes/web-attendance.js";
+import type { PgWebAttendanceService } from "../services/pg-web-attendance-service.js";
 import { registerPhaseARoutes } from "./routes/phase-a.js";
 import { registerMvpRoutes } from "./routes/mvp.js";
 import { registerAttendancePeriodRoutes } from "./routes/attendance-periods.js";
@@ -27,6 +29,7 @@ export type AppDependencies = Readonly<{
   authService: AuthService;
   phaseAService: MvpService;
   documents?: DocumentService;
+  webAttendance?: PgWebAttendanceService;
   imports?: WorkerImportApi;
   onboarding?: OnboardingService;
   coveredLeaveDecisions?: CoveredLeaveDecisions;
@@ -184,7 +187,9 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
   }
   await registerWorkerImportRoutes(app, { authenticate, ...(dependencies.imports ? { imports: dependencies.imports } : {}) });
   await registerOnboardingRoutes(app, { authenticate, ...(dependencies.onboarding ? { onboarding: dependencies.onboarding } : {}) });
-  await registerAuthRoutes(app, { config, authService, authenticate });
+  const { webAttendance } = dependencies;
+  await registerAuthRoutes(app, { config, authService, authenticate, ...(webAttendance ? { webAttendance } : {}) });
+  registerWebAttendanceRoutes(app, authenticate, webAttendance);
   await app.register(registerPhaseARoutes, { phaseAService, authenticate });
   await registerMvpRoutes(app, { mvpService: phaseAService, authenticate, coveredLeaveEnabled: Boolean(dependencies.coveredLeaveDecisions) });
   if (dependencies.coveredLeaveDecisions) {
