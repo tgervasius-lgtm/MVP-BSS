@@ -74,7 +74,7 @@ try {
     const row = (await owner.query(
       `INSERT INTO users (organization_id,email,password_hash,role,status,worker_id)
        VALUES ($1,$2,$3,$4,'active',$5)
-       ON CONFLICT (organization_id,email) DO NOTHING RETURNING id`,
+       ON CONFLICT (lower(email)) DO NOTHING RETURNING id`,
       [organizationId,email,passwordHash,role,linkedWorker]
     )).rows[0];
     return row?.id ?? (await owner.query("SELECT id FROM users WHERE organization_id=$1 AND email=$2", [organizationId,email])).rows[0].id;
