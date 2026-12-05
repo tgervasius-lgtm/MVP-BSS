@@ -3636,7 +3636,7 @@ test('Cloudflare forwards only the authenticated preview API and preserves both 
     assert.equal(upstream.href,'https://bss-ogled-fake.onrender.com/api/v1/me/web-attendance?requestKey=test-key');
     assert.equal(options.headers.get('cookie'),'bss_session=a; bss_refresh=b');
     assert.equal(options.headers.get('cf-access-jwt-assertion'),'verified-at-origin');
-    assert.equal(options.redirect,'error');
+    assert.equal(options.redirect,'manual');
     const headers=new Headers();
     headers.append('set-cookie','bss_session=one; Secure; HttpOnly');
     headers.append('set-cookie','bss_refresh=two; Secure; HttpOnly');
@@ -3645,5 +3645,17 @@ test('Cloudflare forwards only the authenticated preview API and preserves both 
   assert.equal(result.status,200);
   assert.equal(result.headers.getSetCookie().length,2);
   assert.equal(result.headers.get('cache-control'),'no-store, private');
+  for(const status of [301,302,303,307,308]){
+    const redirect=await forwardPreviewApi({request,env,next:fallback},async ()=>
+      new Response(null,{status,headers:{location:'https://other.example.com'}})
+    );
+    assert.equal(redirect.status,502);
+    assert.equal(redirect.headers.get('location'),null);
+  }
+  const unchanged=await forwardPreviewApi({request,env,next:fallback},async ()=>
+    new Response(null,{status:304,headers:{etag:'"unchanged"'}})
+  );
+  assert.equal(unchanged.status,304);
+  assert.equal(unchanged.headers.get('etag'),'"unchanged"');
   assert.equal((await forwardPreviewApi({request,env:{BSS_PREVIEW_API_ORIGIN:'https://other.example.com'},next:fallback},noFetch)).status,503);
 });
