@@ -41,6 +41,7 @@ function row(): AttendanceRow {
     worked_minutes: 390,
     planned_minutes: 450,
     status: "complete",
+    capture_source: "terminal",
     calculation_version: "attendance-v1",
     configuration_snapshot: configuration,
     current_calculation_id: "00000000-0000-4000-8000-000000000007",

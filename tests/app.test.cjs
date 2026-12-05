@@ -922,6 +922,34 @@ test('detalj zapisa prikazuje smjenu, saldo i kontrolirani put korekcije',()=>{
   assert.equal(document.querySelectorAll('.record-detail-grid > div').length,6);
 });
 
+test('detalj API evidencije prikazuje stvarni izvor i ne pretpostavlja RFID kad izvor nedostaje',async()=>{
+  const apiState=loadAdapter(apiStateSource).apiState;
+  const worker={id:'worker-1',name:'Ogledni radnik',status:'active'};
+  const session={user:{role:'worker'},organization:{name:'Ogled',timezone:'Europe/Zagreb'},
+    effectiveScope:{selfWorkerId:worker.id}};
+  const expected=['Web evidencija','RFID terminal','Odobrena korekcija','Izvor nije dostupan'];
+  const items=['web','terminal','approved_correction',undefined].map((source,index)=>({
+    id:`entry-${index}`,workerId:worker.id,workDate:`2026-07-0${index+1}`,
+    status:source==='approved_correction'?'corrected':'complete',source
+  }));
+  const api={
+    get:async path=>({
+      '/workers/worker-1':worker,
+      '/workers/worker-1/attendance':{items}
+    })[path]??[],
+    getWithMeta:async()=>({data:[]})
+  };
+  const result=await apiState.hydrate(api,session,'2026-07-10');
+  const app=boot('worker');
+  app.window.apiAttendanceState=JSON.stringify(result.state);
+  app.evaluate('state=JSON.parse(globalThis.apiAttendanceState);');
+  for(const [index,record] of result.state.records.entries()){
+    app.window.openAttendanceRecord(record.id);
+    assert.equal(app.document.querySelector('.record-source b').textContent,expected[index]);
+    app.window.closeModal();
+  }
+});
+
 test('radnikova evidencija ostaje privatna i korekcija kreće iz odabranog zapisa',()=>{
   const {window,document,state}=boot('worker');
   window.navigate('mytime');
@@ -2354,7 +2382,7 @@ test('aplikacija povezuje vodič i offline predmemorira cijeli Design System',()
   for(const asset of ['design-system/index.html','design-system/tokens.css','design-system/guide.css','design-system/guide.js']){
     assert.match(serviceWorker,new RegExp(asset.replaceAll('.','\\.')));
   }
-  assert.match(serviceWorker,/bss-backend-mvp-v1-r18/);
+  assert.match(serviceWorker,/bss-backend-mvp-v1-r21/);
 });
 
 test('Brand Book v1.0 pokriva svih devet dogovorenih područja',()=>{
@@ -2418,7 +2446,7 @@ test('aplikacija povezuje Brand Book i cijeli paket radi offline',()=>{
     'bss-presentation-cover.svg','bss-terminal-label.svg',
     'BSS_BRAND-BOOK_v1.0_11.07.2026.pdf'
   ]) assert.match(serviceWorker,new RegExp(asset.replaceAll('.','\\.')));
-  assert.match(serviceWorker,/bss-backend-mvp-v1-r18/);
+  assert.match(serviceWorker,/bss-backend-mvp-v1-r21/);
   assert.match(serviceWorker,/path\.includes\('\/brand-book'\)/);
 });
 
@@ -2520,11 +2548,11 @@ test('Backend MVP učitava API adaptere prije aplikacije i sprema shell za offli
   ]){
     assert.match(serviceWorker,new RegExp(asset.replaceAll('.','\\.')));
   }
-  assert.match(serviceWorker,/bss-backend-mvp-v1-r18/);
+  assert.match(serviceWorker,/bss-backend-mvp-v1-r21/);
 });
 
 test('cache invalidation hotfix osvježava app shell i odmah preuzima otvorene klijente',()=>{
-  assert.match(serviceWorker,/const CACHE_NAME = 'bss-backend-mvp-v1-r18'/);
+  assert.match(serviceWorker,/const CACHE_NAME = 'bss-backend-mvp-v1-r21'/);
   assert.match(serviceWorker,/new Request\(asset,\{cache:'reload'\}\)/);
   assert.match(serviceWorker,/new Request\(request,\{cache:'no-store'\}\)/);
   assert.match(serviceWorker,/new Request\(request,\{cache:'no-cache'\}\)/);
@@ -3003,7 +3031,7 @@ test('pregled, reporting profil i implementirani API v1.3 zaključavaju tabličn
   assert.doesNotMatch(apiContractDraft,/payroll-calculation|gps-tracking|door-access-control/i);
 });
 
-test('Frontend Freeze v1.0 ostaje baza, a Backend MVP ugovor je verzioniran na v1.8',()=>{
+test('Frontend Freeze v1.0 ostaje baza, a Backend MVP ugovor je verzioniran na v1.9',()=>{
   const baseline='91323c7cdbbbbf7b965c4926c94a11af6d31bf62';
   for(const document of [frontendRelease,frontendFinalReview,backendHandoff,reportingProfile,designSystemDoc,screenMap,apiContractDraft]){
     assert.match(document,new RegExp(baseline));
@@ -3018,9 +3046,9 @@ test('Frontend Freeze v1.0 ostaje baza, a Backend MVP ugovor je verzioniran na v
     assert.ok(screenMap.includes(`\`${id}\``),`Screen Map ne sadrži ${id}`);
   }
   const pathsSection=apiContractDraft.match(/^paths:\r?\n([\s\S]*?)^components:/m)?.[1]||'';
-  assert.equal((pathsSection.match(/^ {2}\/[^\n]+:/gm)||[]).length,69);
-  assert.equal((apiContractDraft.match(/^ {6}operationId:/gm)||[]).length,82);
-  assert.match(apiContractDraft,/version: 1\.8\.0/);
+  assert.equal((pathsSection.match(/^ {2}\/[^\n]+:/gm)||[]).length,70);
+  assert.equal((apiContractDraft.match(/^ {6}operationId:/gm)||[]).length,84);
+  assert.match(apiContractDraft,/version: 1\.9\.0/);
   assert.match(apiContractDraft,/x-bss-status: MVP_IMPLEMENTED/);
   assert.match(apiContractDraft,/x-bss-frontend-release: frontend-v1\.0\.0/);
   assert.match(frontendReleaseWorkflow,/branches: \[main\]/);
@@ -3186,7 +3214,7 @@ test('render, modal replacement, closing and API logout clear terminal credentia
   app.window.render();app.window.showModal(app.document.querySelector('#modal'));app.window.closeModal();app.window.navigate('terminal');
   assert.equal(cleared,4);
   const bindings=fs.readFileSync('src/adapters/api-bindings.js','utf8');
-  assert.match(bindings,/async function apiLogout\(\)\{\s*authenticationEpoch\+=1;\s*root\.BSSTerminalCredential\?\.clear\(\);\s*try\{await BSS_API\.post/);
+  assert.match(bindings,/async function apiLogout\(\)\{\s*authenticationEpoch\+=1;\s*root\.BSSTerminalCredential\?\.clear\(\);\s*root\.BSSWebAttendance\?\.clear\(\);\s*try\{await BSS_API\.post\('\/auth\/logout'\)/);
 });
 
 test('failed session refresh consumes its response body and never replays the protected request',async()=>{

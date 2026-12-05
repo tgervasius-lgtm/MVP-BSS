@@ -3,6 +3,18 @@
 
   let activeFilter='all';
 
+  const sourceLabels=Object.freeze({
+    web:'Web evidencija',
+    terminal:'RFID terminal',
+    approved_correction:'Odobrena korekcija'
+  });
+
+  function recordSourceLabel(record){
+    if(Object.hasOwn(sourceLabels,record.source))return sourceLabels[record.source];
+    if(record.apiId)return 'Izvor nije dostupan';
+    return record.status==='Ispravljeno'?sourceLabels.approved_correction:'RFID / Terminal 01';
+  }
+
   function dailyRows(context){
     const {visibleWorkers,attendanceFilters,records,today,shiftById,plannedShiftMinutes,recordMinutes,pendingCorrectionFor}=context;
     const search=attendanceFilters.search.toLocaleLowerCase('hr');
@@ -211,7 +223,7 @@
   root.closeAttendanceHistoryDetail=()=>{
     if(selectedHistoryId!==null)moveHistorySelection(selectedHistoryId,null);
   };
-  const attendanceOperational=Object.freeze({dailyRows,metrics,filterRows,setFilter,render,workspace});
+  const attendanceOperational=Object.freeze({dailyRows,metrics,filterRows,setFilter,render,workspace,recordSourceLabel});
   const views=Object.freeze({...root.BSSCore?.views,attendanceOperational});
   root.BSSCore=Object.freeze({...root.BSSCore,views});
   root.setAttendanceDailyFilter=next=>{

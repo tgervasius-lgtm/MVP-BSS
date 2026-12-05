@@ -8,6 +8,7 @@ import { withTenant } from "../../src/db/tenant.js";
 import type { ActorContext } from "../../src/domain/types.js";
 import { PgMvpService } from "../../src/services/pg-mvp-service.js";
 import { PgPhaseAService } from "../../src/services/pg-phase-a-service.js";
+import { rewindMigrationsTo } from "../helpers/postgres-fixture.js";
 import { coveredLeaveFixture } from "../helpers/covered-leave-fixture.js";
 import { createHash } from "node:crypto";
 import { loadConfig } from "../../src/config.js";
@@ -121,15 +122,13 @@ test("audit failure rolls back both parent and reservation and recovery preserve
 
 test("an empty migration can be rolled back and reapplied over existing leave", options, async t => {
   const f = await fixture(t);
-  await f.owner.query("BEGIN");
+  const previous = process.env.BSS_ALLOW_DOWN_MIGRATIONS;
+  process.env.BSS_ALLOW_DOWN_MIGRATIONS = "true";
   try {
-    await f.owner.query(await readFile(decisionDown, "utf8"));
-    await f.owner.query(await readFile(down, "utf8"));
-    await f.owner.query("DELETE FROM bss_schema_migrations WHERE version >= '020_annual_leave_reservations'");
-    await f.owner.query("COMMIT");
-  } catch (error) {
-    await f.owner.query("ROLLBACK");
-    throw error;
+    await rewindMigrationsTo(f.owner, "019");
+  } finally {
+    if (previous === undefined) delete process.env.BSS_ALLOW_DOWN_MIGRATIONS;
+    else process.env.BSS_ALLOW_DOWN_MIGRATIONS = previous;
   }
   const original = await f.legacy.createLeaveRequest(f.worker, {
     typeCode: "annual_leave", startDate: "2030-01-07", endDate: "2030-01-11"

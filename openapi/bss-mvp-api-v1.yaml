@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BSS MVP API
-  version: 1.8.0
+  version: 1.9.0
   summary: Implemented Backend MVP contract for the frozen BSS Frontend v1.0.0.
   description: |
     Implemented versioned contract for the functional Backend MVP; deployment remains a separate
@@ -993,6 +993,74 @@ paths:
                 $ref: '#/components/schemas/SessionContext'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+  /me/web-attendance:
+    get:
+      tags: [Attendance]
+      operationId: getMyWebAttendanceState
+      summary: Read my online attendance state
+      description: Returns the server-derived business day and an optional receipt scoped to the signed-in worker. Disabled organizations return enabled false.
+      x-bss-roles: [worker]
+      parameters:
+        - name: requestKey
+          in: query
+          description: The original retry key to confirm a possibly lost response.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Own state and optional receipt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebAttendanceState'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+    post:
+      tags: [Attendance]
+      operationId: recordMyWebAttendanceEvent
+      summary: Record my arrival or departure online
+      description: Requires an active worker session in the enabled organization. The server supplies the recorded time, source, tenant and worker. A successful retry returns its original receipt.
+      x-bss-roles: [worker]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Unique per worker account and logical event. A retry must retain the event type and expected business date.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebAttendanceWrite'
+      responses:
+        '200':
+          description: Recorded and committed attendance receipt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebAttendanceReceipt'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /dashboard-summary:
     get:
       tags: [Dashboard]
@@ -4251,6 +4319,10 @@ components:
         timezone:
           type: string
           examples: [Europe/Zagreb]
+        webAttendanceBinding:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: Returned in session context for the signed-in worker when online capture is available.
         approvedLeaveVisibility:
           $ref: '#/components/schemas/ApprovedLeaveVisibility'
         revision:
@@ -4570,6 +4642,75 @@ components:
         validFrom:
           type: string
           format: date-time
+    WebAttendanceWrite:
+      type: object
+      additionalProperties: false
+      required: [eventType, expectedWorkDate, expectedBinding]
+      properties:
+        eventType:
+          type: string
+          enum: [check_in, check_out]
+        expectedWorkDate:
+          type: string
+          format: date
+          description: Business date displayed by the server, checked as a precondition. Cannot select or change the date of the stored event.
+        expectedBinding:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: The binding from the state response. Rejects a stale screen from a different signed-in account.
+    WebAttendanceReceipt:
+      type: object
+      additionalProperties: false
+      required: [eventId, eventType, recordedAt, workDate]
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        eventType:
+          type: string
+          enum: [check_in, check_out]
+        recordedAt:
+          type: string
+          format: date-time
+        workDate:
+          type: string
+          format: date
+    WebAttendanceState:
+      type: object
+      required: [enabled, receipt]
+      if:
+        properties:
+          enabled:
+            const: true
+      then:
+        required: [workDate, timezone, locked, nextAction, checkIn, checkOut, binding]
+        properties:
+          workDate:
+            type: string
+            format: date
+          timezone:
+            type: string
+          locked:
+            type: boolean
+          nextAction:
+            type: [string, 'null']
+            enum: [check_in, check_out, null]
+          checkIn:
+            type: [string, 'null']
+            format: date-time
+          checkOut:
+            type: [string, 'null']
+            format: date-time
+          binding:
+            type: string
+            pattern: '^[0-9a-f]{64}$'
+      properties:
+        enabled:
+          type: boolean
+        receipt:
+          oneOf:
+            - $ref: '#/components/schemas/WebAttendanceReceipt'
+            - type: 'null'
     AttendanceDay:
       type: object
       required: [id, workerId, workDate, shift, status, workedMinutes, plannedMinutes, balanceMinutes, source, provenance, revision]
@@ -4606,7 +4747,7 @@ components:
           $ref: '#/components/schemas/AttendanceStatus'
         source:
           type: string
-          enum: [terminal, approved_correction]
+          enum: [terminal, web, approved_correction]
         provenance:
           $ref: '#/components/schemas/AttendanceProvenance'
         revision:

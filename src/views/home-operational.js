@@ -112,12 +112,13 @@
       ['requests','Moji zahtjevi','Na čekanju',pending],
       ['documents','Moji dokumenti','Osobni pretinac','']
     ];
+    const webShift=root.BSSWebAttendance?.markup({shift,records:context.workerRecords,today:context.today,escapeHtml,formatMinutes});
     return `${title(heading,todayLabel,root.BSSCore.views.approvalsOperational.newRequestButton())}
-      <section class="card worker-today-card" aria-label="Moja smjena">
+      ${webShift||`<section class="card worker-today-card" aria-label="Moja smjena">
         <div class="worker-today-head"><div><p>Današnja smjena</p><h2>${todayRecord?.start?`Dolazak u ${escapeHtml(todayRecord.start)}`:'Moja smjena'}</h2><p>${escapeHtml(shiftLabel)}</p></div>${pill(shiftStatus)}</div>
         <dl class="worker-today-grid">${facts.map(([label,value])=>`<div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>
         ${todayRecord?`<button type="button" class="btn worker-today-action" data-bss-action="openAttendanceRecord(${todayRecord.id})">Otvori današnji zapis</button>`:'<button type="button" class="btn secondary worker-today-action" data-bss-action="navigate(\'mytime\')">Otvori moje sate</button>'}
-      </section>
+      </section>`}
       <div class="worker-home-workspace">
         <section class="card worker-summary-card" aria-labelledby="workerSummaryTitle">
           <h2 id="workerSummaryTitle">Moj pregled</h2>

@@ -115,10 +115,19 @@
         attendance:getAllPages(api,'/attendance',range),terminals:api.get('/terminals')
       });
     }else if(role==='worker'&&session.effectiveScope.selfWorkerId){
+      const workerPath=`/workers/${session.effectiveScope.selfWorkerId}`;
+      const attendancePath=`${workerPath}/attendance`;
+      const currentAttendance=getAllPages(api,attendancePath,range);
+      const previousYear=Number(year)-1;
+      // A December overnight shift may finish in January and still belongs in December.
+      const attendance=session.organization.webAttendanceBinding&&today.slice(5,7)==='01'&&previousYear>=2020
+        ?Promise.all([currentAttendance,getAllPages(api,attendancePath,{
+          from:`${previousYear}-12-01`,to:`${previousYear}-12-31`
+        })]).then(([current,previous])=>({...current,items:[...current.items,...previous.items]}))
+        :currentAttendance;
       Object.assign(tasks,{
         departments:api.get('/departments'),shifts:api.get('/shifts'),
-        selfWorker:api.get(`/workers/${session.effectiveScope.selfWorkerId}`),
-        attendance:getAllPages(api,`/workers/${session.effectiveScope.selfWorkerId}/attendance`,range)
+        selfWorker:api.get(workerPath),attendance
       });
     }
     if(role==='admin')Object.assign(tasks,{organization:api.get('/organization'),users:getAllPages(api,'/users'),audit:getAllPages(api,'/audit-events',range)});
@@ -161,7 +170,13 @@
     const records=(data.attendance?.items||[]).map(item=>{
       const worker=ensureWorker(item.workerId);
       const recordTimeZone=attendanceTimeZone(item);
-      const record={id:id(item.id),apiId:item.id,workerId:worker.id,date:item.workDate,start:contractualAttendanceTime(item,'check_in'),end:contractualAttendanceTime(item,'check_out'),breakMinutes:item.breakMinutes,status:attendanceLabels[item.status]||item.status,workedMinutes:item.workedMinutes,plannedMinutes:item.plannedMinutes,balanceMinutes:item.balanceMinutes,timezone:recordTimeZone,provenance:item.provenance,revision:item.revision};
+      const record={
+        id:id(item.id),apiId:item.id,workerId:worker.id,date:item.workDate,
+        start:contractualAttendanceTime(item,'check_in'),end:contractualAttendanceTime(item,'check_out'),
+        breakMinutes:item.breakMinutes,status:attendanceLabels[item.status]||item.status,source:item.source,
+        workedMinutes:item.workedMinutes,plannedMinutes:item.plannedMinutes,balanceMinutes:item.balanceMinutes,
+        timezone:recordTimeZone,provenance:item.provenance,revision:item.revision
+      };
       if(item.workDate===today&&worker){worker.todayStart=record.start;worker.status=item.checkIn&&!item.checkOut?(item.status==='late'?'Kasni':'Prisutan'):record.status;}
       return record;
     });

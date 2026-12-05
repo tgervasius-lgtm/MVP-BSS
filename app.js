@@ -765,12 +765,13 @@ function viewAdminHome(){
 function viewWorkerHome(){
   const worker=currentWorker(),shift=shiftById(worker.shiftId);
   const ownRequests=state.requests.filter(request=>request.workerId===worker.id);
-  const monthRecords=state.records.filter(record=>record.workerId===worker.id&&record.date.startsWith(CURRENT_MONTH)&&recordVisible(record));
+  const workerRecords=state.records.filter(record=>record.workerId===worker.id&&recordVisible(record));
+  const monthRecords=workerRecords.filter(record=>record.date.startsWith(CURRENT_MONTH));
   const todayRecord=monthRecords.find(record=>record.date===DEMO_TODAY);
   const recentRecords=monthRecords.filter(record=>record.date<DEMO_TODAY).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5);
   const vacationBalance=vacationBalanceSummary(worker.id,Number(DEMO_TODAY.slice(0,4)),state.demoMode);
   return BSS_VIEWS.homeOperational.worker({
-    shift,ownRequests,todayRecord,recentRecords,title,heading:homeTitle(),todayLabel:isoLabel(DEMO_TODAY),
+    shift,ownRequests,todayRecord,recentRecords,workerRecords,today:DEMO_TODAY,title,heading:homeTitle(),todayLabel:isoLabel(DEMO_TODAY),
     pill,isoLabel,escapeHtml,formatMinutes,recordMinutes,vacationBalance
   });
 }
@@ -863,7 +864,7 @@ function openAttendanceRecord(id){
   const correctionBlock=correction?`<div class="notice ${correction.status==='Na čekanju'?'':'info'}"><b>Korekcija: ${escapeHtml(correction.status)}</b><br>${escapeHtml(correction.oldStart||'—')} – ${escapeHtml(correction.oldEnd||'—')} → ${escapeHtml(correction.newStart||'—')} – ${escapeHtml(correction.newEnd||'—')} · ${escapeHtml(correction.reason)}</div>`:'<div class="muted-box">Za ovaj zapis nema poslanog zahtjeva za korekciju.</div>';
   const workerAction=currentRole==='worker'?`<button class="btn" data-bss-action="startCorrectionFromRecord(${record.id})">Zatraži korekciju</button>`:['admin','manager'].includes(currentRole)?'<button class="btn" data-bss-action="openCorrectionsFromRecord()">Otvori korekcije</button>':'';
   const modal=$('#modal');
-  modal.innerHTML=`<div class="modal-card attendance-record-modal"><div class="modal-head"><div><div class="eyebrow">Detalj evidencije</div><h2>${escapeHtml(worker?.name||'Nepoznat radnik')}</h2><div class="small-muted">${escapeHtml(worker?.dept||'—')} · ${escapeHtml(isoLabel(record.date))}</div></div><button class="close-btn" aria-label="Zatvori" data-bss-action="closeModal()">×</button></div><div class="record-detail-status">${pill(record.status)}<span>${escapeHtml(shift?.name||'Bez smjene')} · ${escapeHtml(shift?`${shift.start} – ${shift.end}`:'Bez plana')}</span></div><div class="record-detail-grid"><div><span>Dolazak</span><b>${escapeHtml(record.start||'—')}</b></div><div><span>Odlazak</span><b>${escapeHtml(record.end||'—')}</b></div><div><span>Pauza</span><b>${record.breakMinutes?`${record.breakMinutes} min`:'—'}</b></div><div><span>Evidentirano</span><b>${record.end||record.date===DEMO_TODAY?formatMinutes(worked):'—'}</b></div><div><span>Plan smjene</span><b>${formatMinutes(planned)}</b></div><div><span>Saldo</span><b class="${balance===null?'neutral':balance<0?'negative':'positive'}">${balance===null?'U tijeku':formatSignedMinutes(balance)}</b></div></div><div class="record-source"><span>Izvor zapisa</span><b>${record.status==='Ispravljeno'?'Odobrena korekcija':'RFID / Terminal 01'}</b></div>${correctionBlock}<div class="btns">${workerAction}<button class="btn secondary" data-bss-action="closeModal()">Zatvori</button></div></div>`;
+  modal.innerHTML=`<div class="modal-card attendance-record-modal"><div class="modal-head"><div><div class="eyebrow">Detalj evidencije</div><h2>${escapeHtml(worker?.name||'Nepoznat radnik')}</h2><div class="small-muted">${escapeHtml(worker?.dept||'—')} · ${escapeHtml(isoLabel(record.date))}</div></div><button class="close-btn" aria-label="Zatvori" data-bss-action="closeModal()">×</button></div><div class="record-detail-status">${pill(record.status)}<span>${escapeHtml(shift?.name||'Bez smjene')} · ${escapeHtml(shift?`${shift.start} – ${shift.end}`:'Bez plana')}</span></div><div class="record-detail-grid"><div><span>Dolazak</span><b>${escapeHtml(record.start||'—')}</b></div><div><span>Odlazak</span><b>${escapeHtml(record.end||'—')}</b></div><div><span>Pauza</span><b>${record.breakMinutes?`${record.breakMinutes} min`:'—'}</b></div><div><span>Evidentirano</span><b>${record.end||record.date===DEMO_TODAY?formatMinutes(worked):'—'}</b></div><div><span>Plan smjene</span><b>${formatMinutes(planned)}</b></div><div><span>Saldo</span><b class="${balance===null?'neutral':balance<0?'negative':'positive'}">${balance===null?'U tijeku':formatSignedMinutes(balance)}</b></div></div><div class="record-source"><span>Izvor zapisa</span><b>${escapeHtml(BSS_VIEWS.attendanceOperational.recordSourceLabel(record))}</b></div>${correctionBlock}<div class="btns">${workerAction}<button class="btn secondary" data-bss-action="closeModal()">Zatvori</button></div></div>`;
   showModal(modal);
 }
 function openCorrectionsFromRecord(){ closeModal();navigate('corrections'); }
@@ -1569,7 +1570,7 @@ function getReportData(filters=reportFilters){
   if(safe.type==='attendance'){
     const rows=records.map(record=>{
       const worker=workerById(record.workerId),shift=shiftById(worker?.shiftId),balance=record.end?recordMinutes(record)-plannedShiftMinutes(record.workerId):null;
-      return [worker?.name||'',worker?.dept||'',isoLabel(record.date),shift?.name||'Bez smjene',record.start||'—',record.end||'—',record.breakMinutes||0,record.end?formatMinutes(recordMinutes(record)):'—',record.end?formatMinutes(plannedShiftMinutes(record.workerId)):'—',balance===null?'—':formatSignedMinutes(balance),record.status,record.status==='Ispravljeno'?'Odobrena korekcija':'RFID / Terminal 01'];
+      return [worker?.name||'',worker?.dept||'',isoLabel(record.date),shift?.name||'Bez smjene',record.start||'—',record.end||'—',record.breakMinutes||0,record.end?formatMinutes(recordMinutes(record)):'—',record.end?formatMinutes(plannedShiftMinutes(record.workerId)):'—',balance===null?'—':formatSignedMinutes(balance),record.status,BSS_VIEWS.attendanceOperational.recordSourceLabel(record)];
     });
     return makeReportData(safe,
       ['Radnik','Odjel','Datum','Smjena','Dolazak','Odlazak','Pauza (min)','Evidentirano','Plan','Saldo','Status','Izvor'],

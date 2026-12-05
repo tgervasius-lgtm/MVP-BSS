@@ -43,6 +43,8 @@
     "brace-expansion@^2.0.1": "2.1.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
+    "@playwright/test": "1.65.1",
     "@redocly/cli": "2.83.0",
     "@types/node": "22.20.7",
     "@types/pdfkit": "^0.17.6",

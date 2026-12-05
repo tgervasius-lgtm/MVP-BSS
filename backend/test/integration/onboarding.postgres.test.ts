@@ -166,8 +166,7 @@ test("018 non-bypass migration owner sees retained rows and cannot down-migrate 
     await f.owner.query(`GRANT REFERENCES ON organizations,users TO ${ddl}`);
     await f.owner.query(`GRANT SELECT,INSERT,DELETE ON bss_schema_migrations TO ${ddl}`);
     for(const table of ["report_exports","leave_requests"]) await f.owner.query(`ALTER TABLE ${table} OWNER TO ${ddl}`);
-    await f.owner.query(`SET ROLE ${ddl}`);await migrateUp(f.owner);
-    await rewindMigrationsTo(f.owner,"018");
+    await f.owner.query(`SET ROLE ${ddl}`);await migrateUp(f.owner, "018_onboarding_evidence");
     const flags=(await f.owner.query("SELECT rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user")).rows[0];
     assert.equal(flags.rolsuper,false);assert.equal(flags.rolbypassrls,false);
     await f.owner.query("RESET ROLE");

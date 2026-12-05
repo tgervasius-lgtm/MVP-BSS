@@ -2,6 +2,7 @@ import { buildApp } from "./http/app.js";
 import { loadConfig } from "./config.js";
 import { createPool } from "./db/pool.js";
 import { PgAuthService } from "./services/pg-auth-service.js";
+import { PgWebAttendanceService } from "./services/pg-web-attendance-service.js";
 import { PgMvpService } from "./services/pg-mvp-service.js";
 import { loadDocumentConfig } from "./documents/config.js";
 import { PgDocumentService } from "./documents/pg-document-service.js";
@@ -14,6 +15,7 @@ const app = await buildApp({
   config,
   authService: new PgAuthService(pool, config),
   phaseAService: new PgMvpService(pool, config),
+  webAttendance: new PgWebAttendanceService(pool),
   ...(documentConfig ? { documents: new PgDocumentService(pool, documentConfig, clamScanner(documentConfig.socketPath)) } : {}),
   readinessCheck: async () => { await pool.query("SELECT 1"); }
 });

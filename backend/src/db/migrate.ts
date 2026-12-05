@@ -30,14 +30,17 @@ async function ensureLedger(client: pg.Client): Promise<void> {
   `);
 }
 
-export async function migrateUp(client: pg.Client): Promise<void> {
+export async function migrateUp(client: pg.Client, throughVersion?: string): Promise<void> {
+  const files = await migrationFiles(".up.sql");
+  const stop = throughVersion === undefined ? files.length : files.indexOf(`${throughVersion}.up.sql`) + 1;
+  if (throughVersion !== undefined && stop === 0) throw new Error(`Unknown migration target: ${throughVersion}`);
   await ensureLedger(client);
   const appliedResult = await client.query<AppliedMigration>(
     "SELECT version, checksum FROM bss_schema_migrations ORDER BY version"
   );
   const applied = new Map(appliedResult.rows.map((row) => [row.version, row.checksum]));
 
-  for (const file of await migrationFiles(".up.sql")) {
+  for (const file of files.slice(0, stop)) {
     const version = file.slice(0, -".up.sql".length);
     const sql = await readFile(join(MIGRATIONS_DIR, file), "utf8");
     const digest = checksum(sql);

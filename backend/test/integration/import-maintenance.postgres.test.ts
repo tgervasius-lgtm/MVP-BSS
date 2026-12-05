@@ -21,7 +21,7 @@ test("security-definer maintenance works with non-superuser owner, no PUBLIC exe
     try{await admin.query(`DROP ROLE ${ddl}`);}finally{await admin.end();}
   });
   // Historical 001-015 use their existing privileged migration path. Only new
-  // migration 016 and its definer functions are exercised under NOSUPER/NOBYPASS.
+  // migrations 016–017 and their definer functions are exercised under NOSUPER/NOBYPASS.
   const previousDown=process.env.BSS_ALLOW_DOWN_MIGRATIONS;
   process.env.BSS_ALLOW_DOWN_MIGRATIONS="true";
   try{await rewindMigrationsTo(f.owner,"015");}finally{if(previousDown===undefined)delete process.env.BSS_ALLOW_DOWN_MIGRATIONS;else process.env.BSS_ALLOW_DOWN_MIGRATIONS=previousDown;}
@@ -32,7 +32,7 @@ test("security-definer maintenance works with non-superuser owner, no PUBLIC exe
   for(const table of ["worker_import_sessions","worker_import_staging","audit_events","report_exports","leave_requests"])
     await f.owner.query(`ALTER TABLE ${table} OWNER TO ${ddl}`);
   await f.owner.query(`SET ROLE ${ddl}`);
-  await migrateUp(f.owner);
+  await migrateUp(f.owner, "017_worker_import_parser_guard");
   const flags=await f.owner.query("SELECT rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user");
   assert.equal(flags.rows[0].rolsuper,false);assert.equal(flags.rows[0].rolbypassrls,false);
   assert.equal((await f.owner.query("SELECT relforcerowsecurity FROM pg_class WHERE relname='worker_import_runtime'")).rows[0].relforcerowsecurity,true);
@@ -56,7 +56,7 @@ test("security-definer maintenance works with non-superuser owner, no PUBLIC exe
   try{
     await rewindMigrationsTo(f.owner,"015");
     assert.equal((await f.owner.query("SELECT to_regclass('worker_import_runtime') AS relation")).rows[0].relation,null);
-    await migrateUp(f.owner);
+    await migrateUp(f.owner, "017_worker_import_parser_guard");
     assert.equal((await f.owner.query("SELECT count(*) FROM worker_import_runtime")).rows[0].count,"1");
   }finally{if(before===undefined)delete process.env.BSS_ALLOW_DOWN_MIGRATIONS;else process.env.BSS_ALLOW_DOWN_MIGRATIONS=before;await f.owner.query("RESET ROLE");}
 });

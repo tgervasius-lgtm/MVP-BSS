@@ -26,6 +26,7 @@ export type SessionContext = Readonly<{
     id: string;
     name: string;
     taxIdentifier?: string;
+    webAttendanceBinding?: string;
     timezone: string;
     revision: string;
   };

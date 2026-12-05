@@ -1,5 +1,5 @@
 {
-  "contract": "BSS post-freeze frontend screen ownership to Backend MVP API v1.8",
+  "contract": "BSS post-freeze frontend screen ownership to Backend MVP API v1.9",
   "readiness": "RECONCILED_WITH_EXPLICIT_UI_GAPS",
   "contractReviewedAt": "2026-10-17",
   "contractReviewStatus": "H2_ONBOARDING_UI_IMPLEMENTATION_REVIEW_REQUIRED",
@@ -16,11 +16,11 @@
   "repositoryBaseline": "bd376510d6bd11b588b65c8e37b3146d5de6ef2b",
   "openapi": {
     "file": "openapi/bss-mvp-api-v1.yaml",
-    "sha256": "57b4cafe70757b47e9077f6e2bb0e449cb867eda5353c91b68e9aa2e85cfa50f",
-    "version": "1.8.0",
+    "sha256": "e226c63b4be2854f2bd2fb1a2115e1b758bd644d6f58cf5dda63bf0c5be34f48",
+    "version": "1.9.0",
     "status": "MVP_IMPLEMENTED",
-    "paths": 69,
-    "operations": 82,
+    "paths": 70,
+    "operations": 84,
     "phaseAImplementedOperations": 30,
     "phaseBImplementedOperations": 64
   },
@@ -36,8 +36,11 @@
       "status": "current",
       "classification": "CURRENT_KEEP",
       "operations": [
-        "getDashboardSummary"
-      ]
+        "getDashboardSummary",
+        "getMyWebAttendanceState",
+        "recordMyWebAttendanceEvent"
+      ],
+      "note": "The signed-in worker sees online attendance actions only in the enabled tenant."
     },
     {
       "id": "attendance",

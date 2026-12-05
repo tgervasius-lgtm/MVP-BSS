@@ -11,17 +11,18 @@ import {
   attendanceView,
   dateOnly,
   eventBusinessContext,
+  insertCalculation,
   iso,
   jsonObject,
   plannedMinutes,
   shiftSnapshot,
   timeMinutes,
+  withCurrentCalculation,
+  MAX_ATTENDANCE_INTERVAL_HOURS,
   type AttendanceRow,
-  type CompleteConfigurationSnapshot,
   type ConfigurationSnapshot
 } from "./attendance-calculation.js";
 import type {
-  AttendanceDayView,
   AttendanceEventTimeInterpretation,
   AttendanceRecalculationView,
   AttendanceRecalculationWrite,
@@ -66,45 +67,6 @@ function persistedInterpretation(event: RawEventRow): AttendanceEventTimeInterpr
     localTimestamp: event.resolved_local_at.replace(" ", "T"),
     utcOffsetSeconds: event.resolved_utc_offset_seconds
   };
-}
-
-function withCurrentCalculation(row: AttendanceRow, calculationId: string, sourceEventIds: string[]): AttendanceRow {
-  return { ...row, current_calculation_id: calculationId, source_event_ids: sourceEventIds };
-}
-
-async function insertCalculation(
-  client: TenantTransaction,
-  input: {
-    id: string;
-    organizationId: string;
-    attendanceDayId: string;
-    configuration: CompleteConfigurationSnapshot;
-    sourceEventIds: string[];
-    before: AttendanceDayView | null;
-    after: AttendanceDayView;
-    reason: string;
-    actorType: "terminal" | "user";
-    actorId: string;
-    supersedesId: string | null;
-    workDate: string;
-    requestId: string;
-  }
-): Promise<void> {
-  await client.query(
-    `INSERT INTO attendance_calculations (
-       id, organization_id, attendance_day_id, calculation_version, configuration_snapshot,
-       source_event_ids, before_json, after_json, reason, actor_type, actor_id,
-       supersedes_id, affected_from, affected_to, request_id
-     ) VALUES ($1, $2, $3, $4, $5::jsonb, $6::uuid[], $7::jsonb, $8::jsonb,
-       $9, $10, $11, $12, $13::date, $13::date, $14)`,
-    [
-      input.id, input.organizationId, input.attendanceDayId, ATTENDANCE_CALCULATION_VERSION,
-      JSON.stringify({ ...input.configuration, eventTimeInterpretations: input.after.provenance.eventTimeInterpretations }), input.sourceEventIds,
-      input.before ? JSON.stringify(input.before) : null, JSON.stringify(input.after),
-      input.reason, input.actorType, input.actorId, input.supersedesId, input.workDate, input.requestId
-    ]
-  );
-  await client.query("UPDATE attendance_days SET current_calculation_id = $2 WHERE id = $1", [input.attendanceDayId, input.id]);
 }
 
 export class PgAttendanceCalculationService {
@@ -451,7 +413,7 @@ export class PgAttendanceCalculationService {
         status = late ? "late" : "active";
         if (checkOut) {
           const elapsed = new Date(checkOut).getTime() - new Date(checkIn).getTime();
-          if (elapsed <= 0 || elapsed > 16 * 60 * 60 * 1000) {
+          if (elapsed <= 0 || elapsed > MAX_ATTENDANCE_INTERVAL_HOURS * 60 * 60 * 1000) {
             throw new AppError("CONFLICT", "Izvorni događaji ne tvore valjan interval do 16 sati.");
           }
           worked = Math.max(0, Math.floor(elapsed / 60_000) - configuration.shift.breakMinutes);

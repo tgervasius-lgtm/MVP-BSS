@@ -10,10 +10,13 @@ import {
   attendanceView,
   eventBusinessContext,
   iso,
+  insertCalculation,
   jsonObject,
   plannedMinutes,
   shiftSnapshot,
   timeMinutes,
+  withCurrentCalculation,
+  MAX_ATTENDANCE_INTERVAL_HOURS,
   type AttendanceRow,
   type CompleteConfigurationSnapshot
 } from "./attendance-calculation.js";
@@ -67,55 +70,21 @@ type ExistingResolutionRow = {
   created_at: string | Date;
 };
 
-function withCurrentCalculation(row: AttendanceRow, calculationId: string, sourceEventIds: string[]): AttendanceRow {
-  return { ...row, current_calculation_id: calculationId, source_event_ids: sourceEventIds };
-}
-
-async function insertCalculation(
-  client: TenantTransaction,
-  input: {
-    id: string;
-    organizationId: string;
-    attendanceDayId: string;
-    configuration: CompleteConfigurationSnapshot;
-    sourceEventIds: string[];
-    before: AttendanceDayView | null;
-    after: AttendanceDayView;
-    reason: string;
-    actorId: string;
-    supersedesId: string | null;
-    workDate: string;
-    requestId: string;
-  }
-): Promise<void> {
-  await client.query(
-    `INSERT INTO attendance_calculations (
-       id, organization_id, attendance_day_id, calculation_version, configuration_snapshot,
-       source_event_ids, before_json, after_json, reason, actor_type, actor_id,
-       supersedes_id, affected_from, affected_to, request_id
-     ) VALUES ($1, $2, $3, $4, $5::jsonb, $6::uuid[], $7::jsonb, $8::jsonb,
-       $9, 'user', $10, $11, $12::date, $12::date, $13)`,
-    [input.id, input.organizationId, input.attendanceDayId, ATTENDANCE_CALCULATION_VERSION,
-      JSON.stringify({ ...input.configuration, eventTimeInterpretations: input.after.provenance.eventTimeInterpretations }),
-      input.sourceEventIds, input.before ? JSON.stringify(input.before) : null, JSON.stringify(input.after),
-      input.reason, input.actorId, input.supersedesId, input.workDate, input.requestId]
-  );
-  await client.query("UPDATE attendance_days SET current_calculation_id = $2 WHERE id = $1", [input.attendanceDayId, input.id]);
-}
-
 export async function applyAttendanceEvent(
   client: TenantTransaction,
   organizationId: string,
   workerId: string,
   event: Pick<TerminalEventWrite, "occurredAt" | "eventType">,
   configuration: CompleteConfigurationSnapshot,
-  interpretation: ResolvedEventTime
+  interpretation: ResolvedEventTime,
+  web?: { workDate: string }
 ): Promise<AppliedAttendanceEvent> {
-  const { workDate, localMinutes } = eventBusinessContext(
+  const business = eventBusinessContext(
     interpretation,
     configuration.shift.startTime,
     configuration.shift.endTime
   );
+  const workDate = web?.workDate ?? business.workDate;
   const { year, month } = attendancePeriodParts(workDate);
   await lockAttendancePeriod(client, organizationId, year, month);
   if (isAttendancePeriodLocked(await attendancePeriodState(client, year, month))) {
@@ -128,14 +97,21 @@ export async function applyAttendanceEvent(
   );
   const current = day.rows[0];
   const beforeDay = current ?? null;
+  const source = web ? "web" : "terminal";
+  if (current && current.capture_source !== source) {
+    return { status: "rejected", code: "ATTENDANCE_CHANNEL_CONFLICT", attendanceDayId: null, beforeDay };
+  }
+  if (web && (current?.status === "corrected" || (event.eventType === "check_out" && !current?.check_in))) {
+    return { status: "rejected", code: "WEB_ATTENDANCE_ORDER", attendanceDayId: null, beforeDay };
+  }
   let attendanceDayId: string | null = null;
   if (event.eventType === "check_in") {
     if (current?.check_in) return { status: "rejected", code: "ALREADY_CHECKED_IN", attendanceDayId: null, beforeDay };
-    const late = localMinutes > timeMinutes(configuration.shift.startTime) + configuration.shift.toleranceMinutes;
+    const late = business.localMinutes > timeMinutes(configuration.shift.startTime) + configuration.shift.toleranceMinutes;
     if (current?.check_out) {
       const elapsed = new Date(current.check_out).getTime() - new Date(event.occurredAt).getTime();
       if (elapsed <= 0) return { status: "rejected", code: "CHECK_IN_AFTER_CHECK_OUT", attendanceDayId: null, beforeDay };
-      if (elapsed > 16 * 60 * 60 * 1000) return { status: "rejected", code: "SHIFT_DURATION_EXCEEDED", attendanceDayId: null, beforeDay };
+      if (elapsed > MAX_ATTENDANCE_INTERVAL_HOURS * 60 * 60 * 1000) return { status: "rejected", code: "SHIFT_DURATION_EXCEEDED", attendanceDayId: null, beforeDay };
       const worked = Math.max(0, Math.floor(elapsed / 60_000) - configuration.shift.breakMinutes);
       await client.query(
         `UPDATE attendance_days SET check_in = $2, shift_snapshot = $3::jsonb,
@@ -162,12 +138,12 @@ export async function applyAttendanceEvent(
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO attendance_days (
            organization_id, worker_id, work_date, shift_snapshot, check_in, break_minutes,
-           worked_minutes, planned_minutes, status, calculation_version, configuration_snapshot
-         ) VALUES ($1, $2, $3, $4::jsonb, $5, $6, 0, $7, $8, $9, $10::jsonb) RETURNING id`,
+           worked_minutes, planned_minutes, status, calculation_version, configuration_snapshot, capture_source
+         ) VALUES ($1, $2, $3, $4::jsonb, $5, $6, 0, $7, $8, $9, $10::jsonb, $11) RETURNING id`,
         [organizationId, workerId, workDate, JSON.stringify(snapshot), event.occurredAt,
           configuration.shift.breakMinutes,
           plannedMinutes(configuration.shift.startTime, configuration.shift.endTime, configuration.shift.breakMinutes),
-          late ? "late" : "active", ATTENDANCE_CALCULATION_VERSION, JSON.stringify(configuration)]
+          late ? "late" : "active", ATTENDANCE_CALCULATION_VERSION, JSON.stringify(configuration), source]
       );
       attendanceDayId = inserted.rows[0]!.id;
     }
@@ -176,7 +152,7 @@ export async function applyAttendanceEvent(
   } else if (current?.check_in) {
     const elapsed = new Date(event.occurredAt).getTime() - new Date(current.check_in).getTime();
     if (elapsed <= 0) return { status: "rejected", code: "CHECK_OUT_BEFORE_CHECK_IN", attendanceDayId: null, beforeDay };
-    if (elapsed > 16 * 60 * 60 * 1000) return { status: "rejected", code: "SHIFT_DURATION_EXCEEDED", attendanceDayId: null, beforeDay };
+    if (elapsed > MAX_ATTENDANCE_INTERVAL_HOURS * 60 * 60 * 1000) return { status: "rejected", code: "SHIFT_DURATION_EXCEEDED", attendanceDayId: null, beforeDay };
     const worked = Math.max(0, Math.floor(elapsed / 60_000) - current.break_minutes);
     await client.query(
       `UPDATE attendance_days SET check_out = $2, worked_minutes = $3,
@@ -221,7 +197,7 @@ export async function resolveTerminalEventReconciliation(
          occurred_at, acknowledged_at, event_type, device_clock_offset_seconds, clock_status,
          acknowledgement_key_id, acknowledgement_key_version, processing_status,
          rejection_code, lifecycle_evidence
-       FROM attendance_events WHERE id = $1`,
+       FROM attendance_events WHERE id = $1 AND capture_source = 'terminal'`,
       [attendanceEventId]
     );
     const raw = rawResult.rows[0];
@@ -302,7 +278,7 @@ export async function resolveTerminalEventReconciliation(
       });
       await insertCalculation(client, { id: calculationId, organizationId: actor.organizationId,
         attendanceDayId, configuration, sourceEventIds, before: beforeDay, after, reason,
-        actorId: actor.userId, supersedesId: afterRow.current_calculation_id, workDate: after.workDate, requestId });
+        actorType: "user", actorId: actor.userId, supersedesId: afterRow.current_calculation_id, workDate: after.workDate, requestId });
       afterEvidence = after;
     }
     const reconciliation = await client.query<{ id: string; created_at: string | Date }>(
