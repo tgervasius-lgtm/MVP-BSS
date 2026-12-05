@@ -202,6 +202,9 @@ export async function proveWebAttendanceInChromium(
           await expect(detail).toBeFocused();
         }
         if (output) await card.screenshot({ path: join(output, `${width}-zavrsena.png`) });
+        await card.locator(".worker-shift-detail").click();
+        await expect(page.locator(".record-source b")).toHaveText("Web evidencija");
+        await page.locator(".attendance-record-modal .close-btn").click();
         await page.getByRole("button", { name: /Moji sati.*Mjesečna evidencija/ }).click();
         await expect(page.locator("#content")).toContainText("Moji sati");
         if (overnight) {

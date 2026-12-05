@@ -922,6 +922,34 @@ test('detalj zapisa prikazuje smjenu, saldo i kontrolirani put korekcije',()=>{
   assert.equal(document.querySelectorAll('.record-detail-grid > div').length,6);
 });
 
+test('detalj API evidencije prikazuje stvarni izvor i ne pretpostavlja RFID kad izvor nedostaje',async()=>{
+  const apiState=loadAdapter(apiStateSource).apiState;
+  const worker={id:'worker-1',name:'Ogledni radnik',status:'active'};
+  const session={user:{role:'worker'},organization:{name:'Ogled',timezone:'Europe/Zagreb'},
+    effectiveScope:{selfWorkerId:worker.id}};
+  const expected=['Web evidencija','RFID terminal','Odobrena korekcija','Izvor nije dostupan'];
+  const items=['web','terminal','approved_correction',undefined].map((source,index)=>({
+    id:`entry-${index}`,workerId:worker.id,workDate:`2026-07-0${index+1}`,
+    status:source==='approved_correction'?'corrected':'complete',source
+  }));
+  const api={
+    get:async path=>({
+      '/workers/worker-1':worker,
+      '/workers/worker-1/attendance':{items}
+    })[path]??[],
+    getWithMeta:async()=>({data:[]})
+  };
+  const result=await apiState.hydrate(api,session,'2026-07-10');
+  const app=boot('worker');
+  app.window.apiAttendanceState=JSON.stringify(result.state);
+  app.evaluate('state=JSON.parse(globalThis.apiAttendanceState);');
+  for(const [index,record] of result.state.records.entries()){
+    app.window.openAttendanceRecord(record.id);
+    assert.equal(app.document.querySelector('.record-source b').textContent,expected[index]);
+    app.window.closeModal();
+  }
+});
+
 test('radnikova evidencija ostaje privatna i korekcija kreće iz odabranog zapisa',()=>{
   const {window,document,state}=boot('worker');
   window.navigate('mytime');
@@ -2354,7 +2382,7 @@ test('aplikacija povezuje vodič i offline predmemorira cijeli Design System',()
   for(const asset of ['design-system/index.html','design-system/tokens.css','design-system/guide.css','design-system/guide.js']){
     assert.match(serviceWorker,new RegExp(asset.replaceAll('.','\\.')));
   }
-  assert.match(serviceWorker,/bss-backend-mvp-v1-r20/);
+  assert.match(serviceWorker,/bss-backend-mvp-v1-r21/);
 });
 
 test('Brand Book v1.0 pokriva svih devet dogovorenih područja',()=>{
@@ -2418,7 +2446,7 @@ test('aplikacija povezuje Brand Book i cijeli paket radi offline',()=>{
     'bss-presentation-cover.svg','bss-terminal-label.svg',
     'BSS_BRAND-BOOK_v1.0_11.07.2026.pdf'
   ]) assert.match(serviceWorker,new RegExp(asset.replaceAll('.','\\.')));
-  assert.match(serviceWorker,/bss-backend-mvp-v1-r20/);
+  assert.match(serviceWorker,/bss-backend-mvp-v1-r21/);
   assert.match(serviceWorker,/path\.includes\('\/brand-book'\)/);
 });
 
@@ -2520,11 +2548,11 @@ test('Backend MVP učitava API adaptere prije aplikacije i sprema shell za offli
   ]){
     assert.match(serviceWorker,new RegExp(asset.replaceAll('.','\\.')));
   }
-  assert.match(serviceWorker,/bss-backend-mvp-v1-r20/);
+  assert.match(serviceWorker,/bss-backend-mvp-v1-r21/);
 });
 
 test('cache invalidation hotfix osvježava app shell i odmah preuzima otvorene klijente',()=>{
-  assert.match(serviceWorker,/const CACHE_NAME = 'bss-backend-mvp-v1-r20'/);
+  assert.match(serviceWorker,/const CACHE_NAME = 'bss-backend-mvp-v1-r21'/);
   assert.match(serviceWorker,/new Request\(asset,\{cache:'reload'\}\)/);
   assert.match(serviceWorker,/new Request\(request,\{cache:'no-store'\}\)/);
   assert.match(serviceWorker,/new Request\(request,\{cache:'no-cache'\}\)/);

@@ -170,7 +170,13 @@
     const records=(data.attendance?.items||[]).map(item=>{
       const worker=ensureWorker(item.workerId);
       const recordTimeZone=attendanceTimeZone(item);
-      const record={id:id(item.id),apiId:item.id,workerId:worker.id,date:item.workDate,start:contractualAttendanceTime(item,'check_in'),end:contractualAttendanceTime(item,'check_out'),breakMinutes:item.breakMinutes,status:attendanceLabels[item.status]||item.status,workedMinutes:item.workedMinutes,plannedMinutes:item.plannedMinutes,balanceMinutes:item.balanceMinutes,timezone:recordTimeZone,provenance:item.provenance,revision:item.revision};
+      const record={
+        id:id(item.id),apiId:item.id,workerId:worker.id,date:item.workDate,
+        start:contractualAttendanceTime(item,'check_in'),end:contractualAttendanceTime(item,'check_out'),
+        breakMinutes:item.breakMinutes,status:attendanceLabels[item.status]||item.status,source:item.source,
+        workedMinutes:item.workedMinutes,plannedMinutes:item.plannedMinutes,balanceMinutes:item.balanceMinutes,
+        timezone:recordTimeZone,provenance:item.provenance,revision:item.revision
+      };
       if(item.workDate===today&&worker){worker.todayStart=record.start;worker.status=item.checkIn&&!item.checkOut?(item.status==='late'?'Kasni':'Prisutan'):record.status;}
       return record;
     });
