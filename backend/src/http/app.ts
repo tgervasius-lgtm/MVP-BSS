@@ -12,6 +12,9 @@ import type { AuthService, MvpService } from "../services/contracts.js";
 import { registerAuthRoutes } from "./routes/auth.js";
 import { registerWebAttendanceRoutes } from "./routes/web-attendance.js";
 import type { PgWebAttendanceService } from "../services/pg-web-attendance-service.js";
+import type { PgOvertimeBankService } from "../services/pg-overtime-bank-service.js";
+import { registerOvertimeBankRoutes } from "./routes/overtime-bank.js";
+import type { PreviewAccess } from "../security/preview-access.js";
 import { registerPhaseARoutes } from "./routes/phase-a.js";
 import { registerMvpRoutes } from "./routes/mvp.js";
 import { registerAttendancePeriodRoutes } from "./routes/attendance-periods.js";
@@ -30,6 +33,8 @@ export type AppDependencies = Readonly<{
   phaseAService: MvpService;
   documents?: DocumentService;
   webAttendance?: PgWebAttendanceService;
+  overtimeBank?: PgOvertimeBankService;
+  previewAccess?: PreviewAccess;
   imports?: WorkerImportApi;
   onboarding?: OnboardingService;
   coveredLeaveDecisions?: CoveredLeaveDecisions;
@@ -54,6 +59,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
         paths: [
           "req.headers.cookie",
           "req.headers.authorization",
+          "req.headers['cf-access-jwt-assertion']",
           "req.headers['x-bss-signature']",
           "req.headers['x-bss-nonce']",
           "res.headers['set-cookie']",
@@ -87,6 +93,12 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
   });
 
   app.addHook("onRequest", async (request) => {
+    if (dependencies.previewAccess && request.url.startsWith("/api/")) {
+      const incoming = request.headers["cf-access-jwt-assertion"];
+      if (!await dependencies.previewAccess(typeof incoming === "string" ? incoming : undefined)) {
+        throw new AppError("FORBIDDEN", "Ova ogledna instanca zahtijeva odobreni Cloudflare pristup.");
+      }
+    }
     if (!request.url.startsWith("/api/v1") || !unsafeMethod(request.method)) return;
     const path = request.url.split("?")[0] ?? "";
     if (path.startsWith("/api/v1/terminal/v1/")) return;
@@ -187,9 +199,13 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
   }
   await registerWorkerImportRoutes(app, { authenticate, ...(dependencies.imports ? { imports: dependencies.imports } : {}) });
   await registerOnboardingRoutes(app, { authenticate, ...(dependencies.onboarding ? { onboarding: dependencies.onboarding } : {}) });
-  const { webAttendance } = dependencies;
-  await registerAuthRoutes(app, { config, authService, authenticate, ...(webAttendance ? { webAttendance } : {}) });
+  const { webAttendance, overtimeBank } = dependencies;
+  await registerAuthRoutes(app, {
+    config, authService, authenticate, ...(webAttendance ? { webAttendance } : {}),
+    ...(overtimeBank ? { overtimeBankEnabled: true } : {})
+  });
   registerWebAttendanceRoutes(app, authenticate, webAttendance);
+  registerOvertimeBankRoutes(app, authenticate, overtimeBank);
   await app.register(registerPhaseARoutes, { phaseAService, authenticate });
   await registerMvpRoutes(app, { mvpService: phaseAService, authenticate, coveredLeaveEnabled: Boolean(dependencies.coveredLeaveDecisions) });
   if (dependencies.coveredLeaveDecisions) {

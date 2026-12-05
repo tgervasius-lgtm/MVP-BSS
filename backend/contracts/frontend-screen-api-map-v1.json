@@ -1,5 +1,5 @@
 {
-  "contract": "BSS post-freeze frontend screen ownership to Backend MVP API v1.9",
+  "contract": "BSS post-freeze frontend screen ownership to Backend MVP API v1.10",
   "readiness": "RECONCILED_WITH_EXPLICIT_UI_GAPS",
   "contractReviewedAt": "2026-10-17",
   "contractReviewStatus": "H2_ONBOARDING_UI_IMPLEMENTATION_REVIEW_REQUIRED",
@@ -16,11 +16,11 @@
   "repositoryBaseline": "bd376510d6bd11b588b65c8e37b3146d5de6ef2b",
   "openapi": {
     "file": "openapi/bss-mvp-api-v1.yaml",
-    "sha256": "e226c63b4be2854f2bd2fb1a2115e1b758bd644d6f58cf5dda63bf0c5be34f48",
-    "version": "1.9.0",
+    "sha256": "ebf26ff7e3931045f94ef2cd65fb7627220434e6f193d0d9b1fe642002d1100d",
+    "version": "1.10.0",
     "status": "MVP_IMPLEMENTED",
-    "paths": 70,
-    "operations": 84,
+    "paths": 73,
+    "operations": 87,
     "phaseAImplementedOperations": 30,
     "phaseBImplementedOperations": 64
   },
@@ -93,7 +93,9 @@
         "listLeaveBalances",
         "listWorkerRfidCards",
         "assignWorkerRfidCard",
-        "blockRfidCard"
+        "blockRfidCard",
+        "getOvertimeBank",
+        "recordOvertimeSettlement"
       ],
       "note": "Legacy Job Position presentation is not a current product entity or permission scope."
     },
@@ -117,7 +119,9 @@
         "listLeaveBalances",
         "approveLeaveRequest",
         "rejectLeaveRequest",
-        "cancelOwnLeaveRequest"
+        "cancelOwnLeaveRequest",
+        "getOvertimeBank",
+        "revokeOvertimeLeaveRequest"
       ],
       "note": "Finalized/closed-period recovery requires the governed Admin reopen path and is not a complete current UI pattern."
     },

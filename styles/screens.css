@@ -1703,7 +1703,7 @@ button.day:hover{outline:2px solid var(--bss-color-accent-text);outline-offset:1
 .date-picker select:first-child{width:68px;flex:0 0 68px}
 .date-picker select{flex:1;width:100%}
 .date-picker input{width:84px!important;flex:0 0 84px}
-.date-field input[hidden]{display:none!important}
+.date-field input[hidden],.leave-form-card [hidden]{display:none!important}
 
 /* Time choices are always 24-hour, independent of the browser language. */
 .time-field{border:0;padding:0;margin:0;min-width:0}

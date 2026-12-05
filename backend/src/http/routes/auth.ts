@@ -11,6 +11,7 @@ type Dependencies = Readonly<{
   authService: AuthService;
   authenticate: Authenticate;
   webAttendance?: PgWebAttendanceService;
+  overtimeBankEnabled?: true;
 }>;
 
 const loginBodySchema = {
@@ -34,7 +35,14 @@ export async function registerAuthRoutes(app: FastifyInstance, dependencies: Dep
 
   async function sessionContext(context: SessionContext, requestId: string): Promise<SessionContext> {
     const binding = await webAttendance?.bindingForSession(context, requestId);
-    return binding ? { ...context, organization: { ...context.organization, webAttendanceBinding: binding } } : context;
+    return {
+      ...context,
+      organization: {
+        ...context.organization,
+        ...(binding ? { webAttendanceBinding: binding } : {}),
+        ...(dependencies.overtimeBankEnabled && context.user.role !== "accountant" ? { overtimeBankEnabled: true } : {})
+      }
+    };
   }
   const accessCookie = {
     path: "/",
