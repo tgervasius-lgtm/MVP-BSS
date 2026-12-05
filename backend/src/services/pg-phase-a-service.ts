@@ -304,7 +304,8 @@ export class PgPhaseAService implements PhaseAService {
            (SELECT COUNT(*)::text FROM attendance_days a JOIN scoped_workers w ON w.id = a.worker_id
              WHERE a.work_date = $5::date AND a.check_in IS NOT NULL) AS present,
            (SELECT COUNT(DISTINCT l.worker_id)::text FROM leave_requests l JOIN scoped_workers w ON w.id = l.worker_id
-             WHERE l.status = 'approved' AND $5::date BETWEEN l.start_date AND l.end_date${coveredAbsenceFilter}) AS absent_today,
+             WHERE l.status = 'approved' AND (l.leave_type <> 'overtime_time_off' OR l.working_days > 0)
+               AND $5::date BETWEEN l.start_date AND l.end_date${coveredAbsenceFilter}) AS absent_today,
            (SELECT COUNT(*)::text FROM attendance_days a JOIN scoped_workers w ON w.id = a.worker_id
              WHERE a.work_date = $5::date AND a.status IN ('late', 'incomplete')) AS review_required,
            ((SELECT COUNT(*) FROM leave_requests l JOIN scoped_workers w ON w.id = l.worker_id WHERE l.status = 'pending') +

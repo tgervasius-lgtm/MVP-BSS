@@ -163,14 +163,15 @@ export async function createLiveReportPreview(
       `WITH rows AS (
          SELECT w.code AS "workerCode", w.name AS "workerName", absence.leave_type AS "typeCode",
            to_char(absence.start_date, 'YYYY-MM-DD') AS "startDate", to_char(absence.end_date, 'YYYY-MM-DD') AS "endDate",
-           absence.working_days AS "workingDays", l.status, l.revision
+           absence.working_days AS "workingDays", (to_jsonb(l)->>'overtime_minutes')::integer AS "overtimeMinutes", l.status, l.revision
          FROM leave_requests l JOIN workers w ON w.id = l.worker_id
          JOIN LATERAL (${approvedLeaveRangesSql(coveredDateReads)}) absence ON true
          WHERE l.status = 'approved' AND l.end_date >= $1::date AND l.start_date <= $2::date
            AND ($3::text <> 'manager' OR w.department_id = ANY($4::uuid[]))
            AND ($5::uuid IS NULL OR w.department_id = $5) AND ($6::uuid IS NULL OR w.id = $6)
        ) SELECT rows.*, COUNT(*) OVER() AS __row_count, 0 AS __worked_minutes,
-         0 AS __planned_minutes, 0 AS __balance_minutes, COALESCE(MAX(revision) OVER(), 0) AS __revision
+         0 AS __planned_minutes, 0 AS __balance_minutes, COALESCE(MAX(revision) OVER(), 0) AS __revision,
+         MAX("overtimeMinutes") OVER() AS __overtime_max
        FROM rows ORDER BY "startDate", "workerCode" LIMIT $7`, [...parameters.slice(0, 6), limit + 1])).rows;
     columns = [
       { key: "workerCode", label: "Šifra", dataType: "text" }, { key: "workerName", label: "Radnik", dataType: "text" },
@@ -178,6 +179,12 @@ export async function createLiveReportPreview(
       { key: "endDate", label: "Do", dataType: "date" }, { key: "workingDays", label: "Radnih dana", dataType: "integer" },
       { key: "status", label: "Status", dataType: "status" }
     ];
+    const showOvertime = Number(rows[0]?.__overtime_max ?? 0) > 0;
+    for (const row of rows) {
+      delete row.__overtime_max;
+      if (!showOvertime) delete row.overtimeMinutes;
+    }
+    if (showOvertime) columns.splice(-1, 0, { key: "overtimeMinutes", label: "Korišteni prekovremeni", dataType: "minutes" });
   } else {
     const detailed = reportPrivacyProfile(input.reportType, actor) === "full";
     rows = (await client.query<PreviewRow>(

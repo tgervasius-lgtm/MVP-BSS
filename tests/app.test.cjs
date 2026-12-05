@@ -14,6 +14,7 @@ const coreSources = [
   'src/adapters/api.js',
   'src/adapters/api-state.js',
   'src/adapters/api-covered-leave.js',
+  'src/adapters/api-leave.js',
   'src/adapters/theme-bootstrap.js',
   'src/domain/contracts.js',
   'src/domain/time.js',
@@ -2382,7 +2383,7 @@ test('aplikacija povezuje vodič i offline predmemorira cijeli Design System',()
   for(const asset of ['design-system/index.html','design-system/tokens.css','design-system/guide.css','design-system/guide.js']){
     assert.match(serviceWorker,new RegExp(asset.replaceAll('.','\\.')));
   }
-  assert.match(serviceWorker,/bss-backend-mvp-v1-r21/);
+  assert.match(serviceWorker,/bss-backend-mvp-v1-r22/);
 });
 
 test('Brand Book v1.0 pokriva svih devet dogovorenih područja',()=>{
@@ -2446,7 +2447,7 @@ test('aplikacija povezuje Brand Book i cijeli paket radi offline',()=>{
     'bss-presentation-cover.svg','bss-terminal-label.svg',
     'BSS_BRAND-BOOK_v1.0_11.07.2026.pdf'
   ]) assert.match(serviceWorker,new RegExp(asset.replaceAll('.','\\.')));
-  assert.match(serviceWorker,/bss-backend-mvp-v1-r21/);
+  assert.match(serviceWorker,/bss-backend-mvp-v1-r22/);
   assert.match(serviceWorker,/path\.includes\('\/brand-book'\)/);
 });
 
@@ -2548,11 +2549,11 @@ test('Backend MVP učitava API adaptere prije aplikacije i sprema shell za offli
   ]){
     assert.match(serviceWorker,new RegExp(asset.replaceAll('.','\\.')));
   }
-  assert.match(serviceWorker,/bss-backend-mvp-v1-r21/);
+  assert.match(serviceWorker,/bss-backend-mvp-v1-r22/);
 });
 
 test('cache invalidation hotfix osvježava app shell i odmah preuzima otvorene klijente',()=>{
-  assert.match(serviceWorker,/const CACHE_NAME = 'bss-backend-mvp-v1-r21'/);
+  assert.match(serviceWorker,/const CACHE_NAME = 'bss-backend-mvp-v1-r22'/);
   assert.match(serviceWorker,/new Request\(asset,\{cache:'reload'\}\)/);
   assert.match(serviceWorker,/new Request\(request,\{cache:'no-store'\}\)/);
   assert.match(serviceWorker,/new Request\(request,\{cache:'no-cache'\}\)/);
@@ -3031,7 +3032,7 @@ test('pregled, reporting profil i implementirani API v1.3 zaključavaju tabličn
   assert.doesNotMatch(apiContractDraft,/payroll-calculation|gps-tracking|door-access-control/i);
 });
 
-test('Frontend Freeze v1.0 ostaje baza, a Backend MVP ugovor je verzioniran na v1.9',()=>{
+test('Frontend Freeze v1.0 ostaje baza, a Backend MVP ugovor je verzioniran na v1.10',()=>{
   const baseline='91323c7cdbbbbf7b965c4926c94a11af6d31bf62';
   for(const document of [frontendRelease,frontendFinalReview,backendHandoff,reportingProfile,designSystemDoc,screenMap,apiContractDraft]){
     assert.match(document,new RegExp(baseline));
@@ -3046,9 +3047,9 @@ test('Frontend Freeze v1.0 ostaje baza, a Backend MVP ugovor je verzioniran na v
     assert.ok(screenMap.includes(`\`${id}\``),`Screen Map ne sadrži ${id}`);
   }
   const pathsSection=apiContractDraft.match(/^paths:\r?\n([\s\S]*?)^components:/m)?.[1]||'';
-  assert.equal((pathsSection.match(/^ {2}\/[^\n]+:/gm)||[]).length,70);
-  assert.equal((apiContractDraft.match(/^ {6}operationId:/gm)||[]).length,84);
-  assert.match(apiContractDraft,/version: 1\.9\.0/);
+  assert.equal((pathsSection.match(/^ {2}\/[^\n]+:/gm)||[]).length,73);
+  assert.equal((apiContractDraft.match(/^ {6}operationId:/gm)||[]).length,87);
+  assert.match(apiContractDraft,/version: 1\.10\.0/);
   assert.match(apiContractDraft,/x-bss-status: MVP_IMPLEMENTED/);
   assert.match(apiContractDraft,/x-bss-frontend-release: frontend-v1\.0\.0/);
   assert.match(frontendReleaseWorkflow,/branches: \[main\]/);
@@ -3616,3 +3617,45 @@ test('report-version UX blocks unavailable locked sources and invalidates edited
 require('./worker-imports.test.cjs');
 
 require('./onboarding.test.cjs');
+
+test('Cloudflare forwards only the authenticated preview API and preserves both BSS cookies',async()=>{
+  const {forwardPreviewApi}=await import('../functions/api/v1/[[path]].js');
+  const env={BSS_PREVIEW_API_ORIGIN:'https://bss-ogled-fake.onrender.com'};
+  const demo=new Request('https://mvp-bss.pages.dev/api/v1/me');
+  const fallback=()=>new Response('demo');
+  const noFetch=()=>assert.fail('Public or unconfigured origins must not reach the API');
+  assert.equal(await (await forwardPreviewApi({request:demo,env,next:fallback},noFetch)).text(),'demo');
+  const url='https://agent-bss-ogled.mvp-bss.pages.dev/api/v1/me/web-attendance?requestKey=test-key';
+  const emptyRequest=new Request(url);
+  assert.equal((await forwardPreviewApi({request:emptyRequest,env,next:fallback},noFetch)).status,403);
+  const request=new Request(url,{headers:{
+    'cf-access-jwt-assertion':'verified-at-origin','cookie':'CF_Authorization=private; bss_session=a; bss_refresh=b',
+    'origin':'https://agent-bss-ogled.mvp-bss.pages.dev'
+  }});
+  const result=await forwardPreviewApi({request,env,next:fallback},async (upstream,options)=>{
+    assert.equal(upstream.href,'https://bss-ogled-fake.onrender.com/api/v1/me/web-attendance?requestKey=test-key');
+    assert.equal(options.headers.get('cookie'),'bss_session=a; bss_refresh=b');
+    assert.equal(options.headers.get('cf-access-jwt-assertion'),'verified-at-origin');
+    assert.equal(options.redirect,'manual');
+    const headers=new Headers();
+    headers.append('set-cookie','bss_session=one; Secure; HttpOnly');
+    headers.append('set-cookie','bss_refresh=two; Secure; HttpOnly');
+    return Response.json({enabled:true},{headers});
+  });
+  assert.equal(result.status,200);
+  assert.equal(result.headers.getSetCookie().length,2);
+  assert.equal(result.headers.get('cache-control'),'no-store, private');
+  for(const status of [301,302,303,307,308]){
+    const redirect=await forwardPreviewApi({request,env,next:fallback},async ()=>
+      new Response(null,{status,headers:{location:'https://other.example.com'}})
+    );
+    assert.equal(redirect.status,502);
+    assert.equal(redirect.headers.get('location'),null);
+  }
+  const unchanged=await forwardPreviewApi({request,env,next:fallback},async ()=>
+    new Response(null,{status:304,headers:{etag:'"unchanged"'}})
+  );
+  assert.equal(unchanged.status,304);
+  assert.equal(unchanged.headers.get('etag'),'"unchanged"');
+  assert.equal((await forwardPreviewApi({request,env:{BSS_PREVIEW_API_ORIGIN:'https://other.example.com'},next:fallback},noFetch)).status,503);
+});

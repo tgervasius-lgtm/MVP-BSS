@@ -20,7 +20,8 @@
     'openTerminalEvent','submitTerminalReconciliation','reloadTerminalEvents','reloadCorrections',
     'openTerminalRotation','submitTerminalRotation','changeTerminalRotationReason','revealTerminalCredential','copyTerminalCredential',
     'filterDocuments','reloadDocuments','moreDocuments','downloadDocument','openDocumentUpload','findDocumentRecipients','submitDocumentUpload','reviewDocument','confirmDocument',
-    'coveredLeaveAction','workerImportAction','onboardingAction','webAttendanceAction','updateVacationRequestPreview','openScreenHelp','hideScreenHelp','restoreScreenHelp'
+    'coveredLeaveAction','workerImportAction','onboardingAction','webAttendanceAction','updateVacationRequestPreview','openScreenHelp','hideScreenHelp','restoreScreenHelp',
+    'openOvertimeBank','recordOvertimeSettlement','openOvertimeRevoke'
   ]);
   const allowedActions=new Set(actionNames);
 
