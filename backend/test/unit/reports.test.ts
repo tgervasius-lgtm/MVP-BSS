@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { Readable } from "node:stream";
 import test from "node:test";
 import ExcelJS from "exceljs";
 import { generateReportArtifact } from "../../src/reports/generate.js";
@@ -56,6 +57,27 @@ test("XLSX report is a valid workbook with frozen headers, filters and safe text
   assert.equal(sheet.views[0]?.topLeftCell, "A5");
   assert.ok(sheet.autoFilter);
   assert.equal(createHash("sha256").update(artifact.content).digest("hex"), artifact.checksumSha256);
+});
+
+test("the ExcelJS streaming ZIP reader preserves the exported XLSX row", async () => {
+  const artifact = await generateReportArtifact(preview, input("xlsx"));
+  const workbook = new ExcelJS.stream.xlsx.WorkbookReader(Readable.from([artifact.content]), {
+    sharedStrings: "cache",
+    worksheets: "emit"
+  });
+  const firstSheetRows = new Map<number, unknown[]>();
+  let sheetNumber = 0;
+  for await (const sheet of workbook) {
+    sheetNumber += 1;
+    for await (const row of sheet) {
+      if (sheetNumber === 1 && (row.number === 4 || row.number === 5)) {
+        firstSheetRows.set(row.number, [row.getCell(1).value, row.getCell(2).value, row.getCell(3).value]);
+      }
+    }
+  }
+  assert.equal(sheetNumber, 2);
+  assert.deepEqual(firstSheetRows.get(4), ["Radnik", "Napomena", "Odrađeno"]);
+  assert.deepEqual(firstSheetRows.get(5), ["Ana Župić", `'=HYPERLINK("https://invalid.test")`, 7.5]);
 });
 
 test("PDF report embeds Croatian-capable fonts and returns a checksum-protected artifact", async () => {
