@@ -3,12 +3,18 @@ import { loadConfig } from "./config.js";
 import { createPool } from "./db/pool.js";
 import { PgAuthService } from "./services/pg-auth-service.js";
 import { PgWebAttendanceService } from "./services/pg-web-attendance-service.js";
+import { PgOvertimeBankService } from "./services/pg-overtime-bank-service.js";
 import { PgMvpService } from "./services/pg-mvp-service.js";
 import { loadDocumentConfig } from "./documents/config.js";
 import { PgDocumentService } from "./documents/pg-document-service.js";
 import { clamScanner } from "./documents/scanner.js";
+import { cloudflarePreviewAccess } from "./security/preview-access.js";
 
 const config = loadConfig();
+const previewAccess = cloudflarePreviewAccess(process.env);
+if (previewAccess && (!config.cookieSecure || !config.publicOrigin.startsWith("https://"))) {
+  throw new Error("Protected preview requires HTTPS public origin and secure session cookies");
+}
 const pool = createPool(config);
 const documentConfig = loadDocumentConfig(process.env);
 const app = await buildApp({
@@ -16,6 +22,8 @@ const app = await buildApp({
   authService: new PgAuthService(pool, config),
   phaseAService: new PgMvpService(pool, config),
   webAttendance: new PgWebAttendanceService(pool),
+  overtimeBank: new PgOvertimeBankService(pool),
+  ...(previewAccess ? { previewAccess } : {}),
   ...(documentConfig ? { documents: new PgDocumentService(pool, documentConfig, clamScanner(documentConfig.socketPath)) } : {}),
   readinessCheck: async () => { await pool.query("SELECT 1"); }
 });

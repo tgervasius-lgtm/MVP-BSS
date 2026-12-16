@@ -235,8 +235,9 @@ export async function registerMvpRoutes(app: FastifyInstance, dependencies: Depe
         body: {
           type: "object", additionalProperties: false, required: ["typeCode", "startDate", "endDate"],
           properties: {
-            typeCode: { type: "string", enum: ["annual_leave", "paid_leave", "unpaid_leave", "free_day"] },
+            typeCode: { type: "string", enum: ["annual_leave", "paid_leave", "unpaid_leave", "free_day", "overtime_time_off"] },
             startDate: { type: "string", format: "date" }, endDate: { type: "string", format: "date" },
+            overtimeMinutes: { type: "integer", minimum: 1, maximum: 1440 },
             note: { type: "string", maxLength: 1000 }
           }
         }
@@ -293,6 +294,22 @@ export async function registerMvpRoutes(app: FastifyInstance, dependencies: Depe
       requirePermission(actor, "leave", "write");
       requireRole(actor, ["worker"]);
       const result = await service.cancelOwnLeaveRequest(actor, request.params.requestId, requireRevision(request.headers["if-match"]), request.id);
+      etag(reply, result.revision);
+      return result;
+    }
+  );
+
+  app.post<{ Params: { requestId: string }; Headers: { "if-match": string }; Body: { note: string } }>(
+    "/api/v1/leave-requests/:requestId/revoke-overtime",
+    { config: { rateLimit: decisionRateLimit }, schema: { params: idParams("requestId"), headers: revisionHeader, body: requiredDecisionBody } },
+    async (request, reply) => {
+      const { actor } = await authenticate(request);
+      requirePermission(actor, "leave", "write");
+      requireRole(actor, ["admin", "manager"]);
+      if (!service.revokeOvertimeLeaveRequest) throw new AppError("NOT_FOUND", "Opoziv prekovremenih nije dostupan.");
+      const result = await service.revokeOvertimeLeaveRequest(
+        actor, request.params.requestId, requireRevision(request.headers["if-match"]), request.body.note, request.id
+      );
       etag(reply, result.revision);
       return result;
     }

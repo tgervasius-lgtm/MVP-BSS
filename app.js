@@ -949,7 +949,9 @@ function viewWorker(){
   const worker=workerById(activeWorkerId);
   if(!worker||(!workerVisible(worker.id)&&currentRole!=='admin'))return '<div class="notice">Radnik nije dostupan u tvojem opsegu prava.</div>';
   const isAdmin=currentRole==='admin',shift=shiftById(worker.shiftId),access=accessUserByWorker(worker.id),pendingInvite=(state.invitations||[]).find(item=>item.email===worker.email&&item.status==='Poslana');
-  const actions=isAdmin?`<button class="btn secondary" data-bss-action="openWorkerModal(${worker.id})">Uredi</button><button class="btn ${worker.active?'red':'green'}" data-bss-action="toggleWorkerActive(${worker.id})">${worker.active?'Deaktiviraj':'Aktiviraj'}</button>`:'';
+  const management=isAdmin?`<button class="btn secondary" data-bss-action="openWorkerModal(${worker.id})">Uredi</button><button class="btn ${worker.active?'red':'green'}" data-bss-action="toggleWorkerActive(${worker.id})">${worker.active?'Deaktiviraj':'Aktiviraj'}</button>`:'';
+  const bankAction=state.overtimeBankEnabled&&worker.apiId?`<button class="btn secondary" data-bss-action="openOvertimeBank(${worker.id})">Konto prekovremenih</button>`:'';
+  const actions=management+bankAction;
   let content='';
   if(workerTab==='Profil')content=`<section class="card worker-detail-card"><div class="worker-detail-grid">${worker.apiId?'<div><span>Šifra</span><b>'+escapeHtml(worker.code||'—')+'</b></div>':''}<div><span>Ime i prezime</span><b>${escapeHtml(worker.name)}</b></div><div><span>Email</span><b>${escapeHtml(worker.email)}</b></div><div><span>Odjel</span><b>${escapeHtml(worker.dept)}</b></div><div><span>Radno mjesto</span><b>${escapeHtml(worker.jobTitle||'—')}</b></div><div><span>Smjena</span><b>${escapeHtml(shift?.name||'Nije dodijeljena')}</b><small>${escapeHtml(shift?`${shift.start} – ${shift.end}`:'—')}</small></div><div><span>Status zaposlenja</span>${pill(worker.active?'Aktivan':'Neaktivan')}</div></div></section>`;
   if(workerTab==='Evidencija')content=`<div class="worker-evidence-wrap">${recordTable(state.records.filter(record=>record.workerId===worker.id).sort((a,b)=>b.date.localeCompare(a.date)),`Evidencija: ${worker.name}`)}</div>`;
@@ -1112,10 +1114,11 @@ function requestCard(request,isApprover=false){
 }
 function requestTable(requests,isApprover=false,showWorker=currentRole!=='worker'){
   const body=requests.map(request=>{
-    const worker=workerById(request.workerId),days=requestDisplayDays(request),conflicts=teamConflicts(request);
+    const worker=workerById(request.workerId),days=request.overtimeMinutes?formatMinutes(request.overtimeMinutes):requestDisplayDays(request),conflicts=teamConflicts(request);
     const conflictText=conflicts.length?(currentRole==='worker'?`${conflicts.length} aktivno preklapanje`:conflicts.map(item=>escapeHtml(workerById(item.workerId)?.name||'Radnik')).join(', ')):'Nema';
     const decision=request.decidedAt?`<b>${escapeHtml(request.decidedBy||'Sustav')}</b><br><span class="small-muted">${escapeHtml(request.decisionNote||'Bez dodatne napomene.')}</span>`:'—';
-    const approverAction=isApprover&&request.status==='Na čekanju'?`<button class="table-detail-btn" data-bss-action="openRequestDecision(${request.id})">Donesi odluku</button>`:'';
+    const revokeAction=isApprover&&request.overtimeMinutes&&request.status==='Odobreno'?`<button class="table-detail-btn danger" data-bss-action="openOvertimeRevoke(${request.id})">Opozovi</button>`:'';
+    const approverAction=isApprover&&request.status==='Na čekanju'?`<button class="table-detail-btn" data-bss-action="openRequestDecision(${request.id})">Donesi odluku</button>`:revokeAction;
     const workerAction=currentRole==='worker'&&request.workerId===currentWorker().id&&request.status==='Na čekanju'?`<button class="table-detail-btn danger" data-bss-action="openCancelRequest(${request.id})">Poništi</button>`:'';
     const coveredAction=state.coveredLeaveRequests&&request.coveredWorkflow&&['Na čekanju','Odobreno'].includes(request.status)?`<button class="table-detail-btn" data-bss-action="coveredLeaveAction('open',${request.id})">Pokriveni datumi</button>`:'';
     const workerCell=showWorker?`<td><b>${escapeHtml(worker?.name||'Nepoznat radnik')}</b><br><span class="small-muted">${escapeHtml(worker?.dept||'—')} · poslano ${escapeHtml(request.submittedAt||'nije evidentirano')}</span></td>`:'';
@@ -1124,7 +1127,7 @@ function requestTable(requests,isApprover=false,showWorker=currentRole!=='worker
   }).join('');
   const columns=showWorker?8:7;
   const emptyRow=`<tr><td colspan="${columns}"><div class="empty-state">Nema zahtjeva za odabrane kriterije.</div></td></tr>`;
-  return `<div class="table-wrap"><table class="compact-table requests-table ${showWorker?'':'personal-requests-table'}"><thead><tr>${showWorker?'<th>Radnik</th>':''}<th>Vrsta i napomena</th><th>Razdoblje</th><th>Radni dani</th><th>Preklapanje</th><th>Status</th><th>Odluka</th><th class="primary-action-cell">Radnja</th></tr></thead><tbody>${body||emptyRow}</tbody></table></div>`;
+  return `<div class="table-wrap"><table class="compact-table requests-table ${showWorker?'':'personal-requests-table'}"><thead><tr>${showWorker?'<th>Radnik</th>':''}<th>Vrsta i napomena</th><th>Razdoblje</th><th>${requests.some(request=>request.overtimeMinutes)?'Trajanje':'Radni dani'}</th><th>Preklapanje</th><th>Status</th><th>Odluka</th><th class="primary-action-cell">Radnja</th></tr></thead><tbody>${body||emptyRow}</tbody></table></div>`;
 }
 function requestTabs(requests){
   const counts=requestStatusCounts(requests);
@@ -1136,7 +1139,7 @@ function openVacationRequest(){
   const tomorrow=isoToDate(DEMO_TODAY);tomorrow.setDate(tomorrow.getDate()+1);
   const from=tomorrow.toISOString().slice(0,10),toDate=new Date(tomorrow);toDate.setDate(toDate.getDate()+4);const to=toDate.toISOString().slice(0,10);
   const max=BSS_USE_CASES.leave.requestDateLimit(from,DEMO_TODAY,state.coveredLeaveRequests),modal=$('#modal'),preview=vacationRequestPreviewText('Godišnji odmor',from,to,currentWorker().id);
-  modal.innerHTML=BSS_VIEWS.approvalsOperational.leaveRequestDialog({from,to,max,available:balance.available,preview});
+  modal.innerHTML=BSS_VIEWS.approvalsOperational.leaveRequestDialog({from,to,max,available:balance.available,preview,overtimeBank:state.overtimeBank});
   showModal(modal,$('#vacType'));
 }
 function vacationRequestPreviewText(type,start,end,workerId){
@@ -1149,12 +1152,12 @@ function vacationRequestPreviewText(type,start,end,workerId){
 }
 function updateVacationRequestPreview(){
   const element=$('#vacRequestPreview');
-  if(element)element.textContent=BSS_VIEWS.approvalsOperational.refreshLeaveRequestFields(DEMO_TODAY,state.coveredLeaveRequests,vacationRequestPreviewText,currentWorker().id);
+  if(element)element.textContent=BSS_VIEWS.approvalsOperational.refreshLeaveRequestFields(DEMO_TODAY,state.coveredLeaveRequests,vacationRequestPreviewText,currentWorker().id,state.overtimeBank);
 }
 function viewRequests(){
   const isApprover=['admin','manager'].includes(currentRole),isWorker=currentRole==='worker',scoped=scopedLeaveRequests(),requests=filteredLeaveRequests();
   return BSS_VIEWS.approvalsOperational.requests({
-    currentRole,isApprover,isWorker,scoped,requests,requestSearch,title,requestTabs,requestTable,escapeHtml
+    currentRole,isApprover,isWorker,scoped,requests,requestSearch,title,requestTabs,requestTable,escapeHtml,overtimeBank:state.overtimeBank,formatMinutes
   });
 }
 function submitVacationRequest(){
@@ -1194,7 +1197,7 @@ function openRequestDecision(id){
   const worker=workerById(request.workerId),conflicts=teamConflicts(request),balance=vacationBalanceSummary(request.workerId);
   const conflictNotice=conflicts.length?`<div class="notice"><b>Preklapanje u odjelu:</b> ${conflicts.map(item=>escapeHtml(workerById(item.workerId)?.name||'Radnik')).join(', ')}</div>`:'<div class="notice info">Nema preklapanja s aktivnim zahtjevima u odjelu.</div>';
   const modal=$('#modal');
-  modal.innerHTML=`<div class="modal-card request-decision-modal"><div class="modal-head"><div><div class="eyebrow">Odluka o zahtjevu</div><h2>${escapeHtml(worker?.name||'Nepoznat radnik')}</h2><div class="small-muted">${escapeHtml(worker?.dept||'—')} · ${escapeHtml(request.type)}</div></div><button class="close-btn" aria-label="Zatvori" data-bss-action="closeModal()">×</button></div><div class="record-detail-grid"><div><span>Od</span><b>${escapeHtml(isoLabel(request.start))}</b></div><div><span>Do</span><b>${escapeHtml(isoLabel(request.end))}</b></div><div><span>Radni dani</span><b>${businessDays(request.start,request.end)}</b></div><div><span>Odobreno dosad</span><b>${balance.used}</b></div><div><span>Rezervirano</span><b>${balance.reserved}</b></div><div><span>Preklapanja</span><b class="${conflicts.length?'negative':'positive'}">${conflicts.length}</b></div></div><div class="muted-box">${escapeHtml(request.note||'Bez dodatne napomene.')}</div>${conflictNotice}<div class="form"><label>Napomena odluke<textarea id="requestDecisionNote" rows="3" placeholder="Obvezna kod odbijanja; preporučena kod odobrenja"></textarea></label></div><div class="btns"><button class="btn green" data-bss-action="decideRequest(${request.id},'Odobreno')">Odobri</button><button class="btn red" data-bss-action="decideRequest(${request.id},'Odbijeno')">Odbij</button><button class="btn secondary" data-bss-action="closeModal()">Odustani</button></div></div>`;
+  modal.innerHTML=`<div class="modal-card request-decision-modal"><div class="modal-head"><div><div class="eyebrow">Odluka o zahtjevu</div><h2>${escapeHtml(worker?.name||'Nepoznat radnik')}</h2><div class="small-muted">${escapeHtml(worker?.dept||'—')} · ${escapeHtml(request.type)}</div></div><button class="close-btn" aria-label="Zatvori" data-bss-action="closeModal()">×</button></div><div class="record-detail-grid"><div><span>Od</span><b>${escapeHtml(isoLabel(request.start))}</b></div><div><span>Do</span><b>${escapeHtml(isoLabel(request.end))}</b></div>${request.overtimeMinutes?`<div><span>Teret konta</span><b>${formatMinutes(request.overtimeMinutes)}</b></div>`:`<div><span>Radni dani</span><b>${businessDays(request.start,request.end)}</b></div><div><span>Odobreno dosad</span><b>${balance.used}</b></div><div><span>Rezervirano</span><b>${balance.reserved}</b></div>`}<div><span>Preklapanja</span><b class="${conflicts.length?'negative':'positive'}">${conflicts.length}</b></div></div><div class="muted-box">${escapeHtml(request.note||'Bez dodatne napomene.')}</div>${conflictNotice}<div class="form"><label>Napomena odluke<textarea id="requestDecisionNote" rows="3" placeholder="Obvezna kod odbijanja; preporučena kod odobrenja"></textarea></label></div><div class="btns"><button class="btn green" data-bss-action="decideRequest(${request.id},'Odobreno')">Odobri</button><button class="btn red" data-bss-action="decideRequest(${request.id},'Odbijeno')">Odbij</button><button class="btn secondary" data-bss-action="closeModal()">Odustani</button></div></div>`;
   showModal(modal);
 }
 function decideRequest(id,status,noteOverride=''){
@@ -1214,7 +1217,7 @@ function openCancelRequest(id){
   const request=state.requests.find(item=>item.id===Number(id));
   if(!request||request.workerId!==currentWorker().id||request.status!=='Na čekanju')return;
   const modal=$('#modal');
-  modal.innerHTML=`<div class="modal-card"><div class="modal-head"><div><h2>Poništi zahtjev?</h2><div class="small-muted">${escapeHtml(rangeLabel(request.start,request.end))} · ${pluralDays(businessDays(request.start,request.end))}</div></div><button class="close-btn" aria-label="Zatvori" data-bss-action="closeModal()">×</button></div><p class="small-muted">Zahtjev će ostati vidljiv u povijesti sa statusom Poništeno, a rezervirani dani vratit će se u raspoloživi fond.</p><div class="btns"><button class="btn red" data-bss-action="cancelVacationRequest(${request.id})">Da, poništi</button><button class="btn secondary" data-bss-action="closeModal()">Odustani</button></div></div>`;
+  modal.innerHTML=`<div class="modal-card"><div class="modal-head"><div><h2>Poništi zahtjev?</h2><div class="small-muted">${escapeHtml(rangeLabel(request.start,request.end))} · ${pluralDays(businessDays(request.start,request.end))}</div></div><button class="close-btn" aria-label="Zatvori" data-bss-action="closeModal()">×</button></div><p class="small-muted">Zahtjev će ostati vidljiv u povijesti sa statusom Poništeno, a rezervirano trajanje ponovno će biti raspoloživo.</p><div class="btns"><button class="btn red" data-bss-action="cancelVacationRequest(${request.id})">Da, poništi</button><button class="btn secondary" data-bss-action="closeModal()">Odustani</button></div></div>`;
   showModal(modal);
 }
 function cancelVacationRequest(id){

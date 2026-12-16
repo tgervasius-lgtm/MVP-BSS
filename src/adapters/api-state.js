@@ -3,7 +3,7 @@
 
   const roleLabels={admin:'Administrator',manager:'Voditelj',worker:'Radnik',accountant:'Knjigovođa'};
   const requestLabels={pending:'Na čekanju',approved:'Odobreno',rejected:'Odbijeno',cancelled:'Poništeno'};
-  const leaveLabels={annual_leave:'Godišnji odmor',paid_leave:'Plaćeni dopust',unpaid_leave:'Neplaćeni dopust',free_day:'Slobodan dan'};
+  const leaveLabels={annual_leave:'Godišnji odmor',paid_leave:'Plaćeni dopust',unpaid_leave:'Neplaćeni dopust',free_day:'Slobodan dan',overtime_time_off:'Korištenje prekovremenih'};
   const attendanceLabels={active:'Aktivno',complete:'Uredno',late:'Kašnjenje',incomplete:'Nepotpun zapis',corrected:'Ispravljeno'};
   const terminalEventLabels={queued:'Čeka sinkronizaciju',synced:'Sinkronizirano',duplicate:'Duplikat',rejected:'Odbijeno',reconciliation_required:'Potrebna provjera'};
 
@@ -116,6 +116,7 @@
       });
     }else if(role==='worker'&&session.effectiveScope.selfWorkerId){
       const workerPath=`/workers/${session.effectiveScope.selfWorkerId}`;
+      if(session.organization.overtimeBankEnabled)tasks.overtimeBank=api.get(`${workerPath}/overtime-bank`);
       const attendancePath=`${workerPath}/attendance`;
       const currentAttendance=getAllPages(api,attendancePath,range);
       const previousYear=Number(year)-1;
@@ -185,8 +186,11 @@
     const requests=[...leaveById.values()].map(item=>{
       const worker=ensureWorker(item.workerId);
       const includesToday=item.approvedDates?.includes(today)??(item.startDate<=today&&today<=item.endDate);
-      if(item.status==='approved'&&includesToday&&worker)worker.status='Godišnji';
-      return {id:id(item.id),apiId:item.id,workerId:worker.id,type:leaveLabels[item.typeCode]||item.typeCode,typeCode:item.typeCode,start:item.startDate,end:item.endDate,note:item.note||'',workingDays:item.workingDays,coveredWorkflow:item.coveredWorkflow===true,approvedDates:item.approvedDates,status:requestLabels[item.status]||item.status,submittedAt:localDateTime(item.submittedAt,timeZone),decidedBy:item.decidedBy,decidedAt:localDateTime(item.decidedAt,timeZone),decisionNote:item.decisionNote||'',revision:item.revision};
+      if(item.status==='approved'&&includesToday&&worker){
+        if(item.typeCode!=='overtime_time_off')worker.status='Godišnji';
+        else if(item.workingDays>0)worker.status='Odsutan';
+      }
+      return {id:id(item.id),apiId:item.id,workerId:worker.id,type:leaveLabels[item.typeCode]||item.typeCode,typeCode:item.typeCode,start:item.startDate,end:item.endDate,note:item.note||'',workingDays:item.workingDays,overtimeMinutes:item.overtimeMinutes,coveredWorkflow:item.coveredWorkflow===true,approvedDates:item.approvedDates,status:requestLabels[item.status]||item.status,submittedAt:localDateTime(item.submittedAt,timeZone),decidedBy:item.decidedBy,decidedAt:localDateTime(item.decidedAt,timeZone),decisionNote:item.decisionNote||'',revision:item.revision};
     });
     const recordByApi=new Map(records.map(item=>[item.apiId,item]));
     const corrections=(data.corrections?.items||[]).map(item=>{
@@ -213,6 +217,8 @@
     const holidays=(data.holidays?.data||[]).map(item=>({id:id(item.id),apiId:item.id,date:item.date,name:item.name,type:'Neradni dan',protected:false,active:true,revision:item.revision}));
     const coveredLeaveHolidays=new Set([...holidays,...(futureLeave?.holidays||[])].map(item=>item.date));
     const state={version:9,demoMode:false,coveredLeaveHolidays,coveredLeaveRequests:data.leaveRequests?.coveredLeaveRequests===true,sharedLeaveVisibility:data.approvedLeave?.visibility||'department',sharedLeaveEntries:data.approvedLeave?.items||[],company,departments,jobPositions:[],holidays,holidayRevision:data.holidays?.etag||'0',shifts,workers,accessUsers:users,invitations:[],security:{inviteValidityHours:72,passwordResetValidityMinutes:30,sessionMinutes:480},records,requests,corrections,audit,terminal,lastScan:null,lastReport:reportHistory[0]?`${reportHistory[0].format} · ${reportHistory[0].time}`:'Nije još generiran',reportHistory,leaveBalances:[...(data.leaveBalances?.items||[]),...(futureLeave?.balances||[])],dashboard:data.dashboard};
+    state.overtimeBankEnabled=session.organization.overtimeBankEnabled===true;
+    state.overtimeBank=data.overtimeBank||null;
     return {state,role,session,dashboard:data.dashboard,selfWorkerId:id(session.effectiveScope.selfWorkerId)};
   }
 

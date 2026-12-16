@@ -27,6 +27,7 @@ import { PgPhaseAService } from "./pg-phase-a-service.js";
 import { approvedLeaveRangesSql, leaveBalanceWorkingDaysSql } from "./covered-leave-read-sql.js";
 import { PgReportService } from "./pg-report-service.js";
 import { requireTerminalPairingAllowed } from "./pg-web-attendance-service.js";
+import { planOvertimeTimeOff } from "./pg-overtime-bank-service.js";
 import {
   attendancePeriodParts,
   attendancePeriodState,
@@ -80,6 +81,7 @@ type LeaveRow = {
   start_date: string | Date;
   end_date: string | Date;
   working_days: number;
+  overtime_minutes?: number | null;
   approved_dates?: string[] | null;
   covered_workflow?: boolean;
   note: string | null;
@@ -133,7 +135,8 @@ type TerminalRow = {
 };
 
 const leaveSelect = `SELECT l.id, l.worker_id, w.department_id, l.leave_type, l.start_date::text, l.end_date::text,
-  l.working_days, l.note, l.status, l.created_at, l.decided_at, l.decided_by, l.decision_note, l.revision`;
+  l.working_days, (to_jsonb(l)->>'overtime_minutes')::integer AS overtime_minutes,
+  l.note, l.status, l.created_at, l.decided_at, l.decided_by, l.decision_note, l.revision`;
 const correctionSelect = `SELECT c.id, c.attendance_day_id, a.worker_id, w.department_id,
   c.before_values, c.requested_values, c.reason, c.status, c.created_at, c.decided_at,
   c.decided_by, c.decision_note, c.revision`;
@@ -166,6 +169,7 @@ function leaveView(row: LeaveRow): LeaveRequestView {
     startDate: dateOnly(row.start_date),
     endDate: dateOnly(row.end_date),
     workingDays: row.working_days,
+    ...(row.overtime_minutes == null ? {} : { overtimeMinutes: row.overtime_minutes }),
     ...(row.covered_workflow ? { coveredWorkflow: true } : {}),
     ...(row.approved_dates == null ? {} : { approvedDates: row.approved_dates }),
     note: row.note ?? "",
@@ -410,6 +414,7 @@ export class PgMvpService extends PgPhaseAService implements MvpService {
         if (days <= 0) throw new AppError("VALIDATION_FAILED", "Odabrano razdoblje nema radnih dana.");
         const worker = await lockActiveLeaveWorker(client, workerId);
         await requireNonOverlappingLeave(client, workerId, input.startDate, input.endDate, this.coveredDateReads);
+        const overtime = await planOvertimeTimeOff(client, workerId, input);
         if (input.typeCode === "annual_leave") {
           const firstYear = Number(input.startDate.slice(0, 4));
           const lastYear = Number(input.endDate.slice(0, 4));
@@ -437,11 +442,13 @@ export class PgMvpService extends PgPhaseAService implements MvpService {
         }
         const result = await client.query<LeaveRow>(
           `INSERT INTO leave_requests (
-             organization_id, worker_id, leave_type, start_date, end_date, working_days, note
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+             organization_id, worker_id, leave_type, start_date, end_date, working_days, note${overtime ? ", overtime_minutes" : ""}
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7${overtime ? ", $8" : ""})
            RETURNING id, worker_id, leave_type, start_date::text, end_date::text, working_days, note, status,
+             (to_jsonb(leave_requests)->>'overtime_minutes')::integer AS overtime_minutes,
              created_at, decided_at, decided_by, decision_note, revision`,
-          [actor.organizationId, workerId, input.typeCode, input.startDate, input.endDate, days, input.note ?? null]
+          [actor.organizationId, workerId, input.typeCode, input.startDate, input.endDate, overtime?.fullDays ?? days,
+            input.note ?? null, ...(overtime ? [overtime.minutes] : [])]
         );
         const row = result.rows[0]!;
         await insertAudit(client, actor, requestId, "leave_request.create", "leave_request", row.id, null, row, "leave");
@@ -462,6 +469,11 @@ export class PgMvpService extends PgPhaseAService implements MvpService {
     return this.decideLeave(actor, requestIdValue, revision, "rejected", note, requestId);
   }
 
+  async revokeOvertimeLeaveRequest(actor: ActorContext, requestIdValue: string, revision: string, note: string, requestId: string): Promise<LeaveRequestView> {
+    requireRole(actor, ["admin", "manager"]);
+    return this.decideLeave(actor, requestIdValue, revision, "cancelled", note, requestId);
+  }
+
   async cancelOwnLeaveRequest(actor: ActorContext, requestIdValue: string, revision: string, requestId: string): Promise<LeaveRequestView> {
     requireRole(actor, ["worker"]);
     if (!actor.selfWorkerId) throw new AppError("FORBIDDEN", "Korisnik nije povezan s radnikom.");
@@ -478,7 +490,8 @@ export class PgMvpService extends PgPhaseAService implements MvpService {
         `UPDATE leave_requests SET status = 'cancelled', decided_by = $2, decided_at = clock_timestamp(),
            decision_note = 'Poništio radnik.', revision = revision + 1
          WHERE id = $1 RETURNING id, worker_id, leave_type, start_date::text, end_date::text, working_days, note,
-           status, created_at, decided_at, decided_by, decision_note, revision`,
+           status, created_at, decided_at, decided_by, decision_note, revision,
+           (to_jsonb(leave_requests)->>'overtime_minutes')::integer AS overtime_minutes`,
         [requestIdValue, actor.userId]
       );
       const result = updated.rows[0]!;
@@ -1003,7 +1016,7 @@ export class PgMvpService extends PgPhaseAService implements MvpService {
     actor: ActorContext,
     requestIdValue: string,
     revision: string,
-    status: "approved" | "rejected",
+    status: "approved" | "rejected" | "cancelled",
     note: string | null,
     requestId: string
   ): Promise<LeaveRequestView> {
@@ -1016,8 +1029,12 @@ export class PgMvpService extends PgPhaseAService implements MvpService {
       const row = before.rows[0];
       if (!row) throw new AppError("NOT_FOUND", "Zahtjev nije pronađen.");
       requireWorkerScope(actor, row.worker_id, row.department_id);
-      if (String(row.revision) !== revision || row.status !== "pending") throw new AppError("STALE_REVISION", "Zahtjev više nije na čekanju.");
-      if (status === "approved") {
+      const requiredStatus = status === "cancelled" ? "approved" : "pending";
+      if (String(row.revision) !== revision || row.status !== requiredStatus) throw new AppError("STALE_REVISION", "Status zahtjeva se promijenio.");
+      if (status === "cancelled" && row.leave_type !== "overtime_time_off") {
+        throw new AppError("CONFLICT", "Ova radnja vrijedi samo za odobreno korištenje prekovremenih.");
+      }
+      if (status !== "rejected") {
         if (row.reservation_submission_key != null) {
           throw new AppError("CONFLICT", "Zahtjev s rezervacijom zahtijeva postupak odobravanja rezervacije.");
         }
@@ -1027,7 +1044,8 @@ export class PgMvpService extends PgPhaseAService implements MvpService {
         `UPDATE leave_requests SET status = $2, decided_by = $3, decided_at = clock_timestamp(),
            decision_note = $4, revision = revision + 1 WHERE id = $1
          RETURNING id, worker_id, leave_type, start_date::text, end_date::text, working_days, note,
-           status, created_at, decided_at, decided_by, decision_note, revision`,
+           status, created_at, decided_at, decided_by, decision_note, revision,
+           (to_jsonb(leave_requests)->>'overtime_minutes')::integer AS overtime_minutes`,
         [requestIdValue, status, actor.userId, note]
       );
       const updated = result.rows[0]!;

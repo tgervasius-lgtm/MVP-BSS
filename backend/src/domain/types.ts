@@ -27,6 +27,7 @@ export type SessionContext = Readonly<{
     name: string;
     taxIdentifier?: string;
     webAttendanceBinding?: string;
+    overtimeBankEnabled?: true;
     timezone: string;
     revision: string;
   };

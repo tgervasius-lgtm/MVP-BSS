@@ -1,7 +1,6 @@
 (function installApiBindings(root){
   'use strict';
   const apiRole={Administrator:'admin',Voditelj:'manager',Radnik:'worker',Knjigovođa:'accountant'};
-  const typeCode={'Godišnji odmor':'annual_leave','Slobodan dan':'free_day'};
   let authenticationEpoch=0;
   const visibilityLabel={team:'Tim',department:'Odjel',organization:'Cijela organizacija'};
 
@@ -140,37 +139,6 @@
     const existing=id?shiftById(id):null,body={name:$('#shiftName')?.value.trim(),startTime:$('#shiftStart')?.value,endTime:$('#shiftEnd')?.value,breakMinutes:Number($('#shiftBreak')?.value),toleranceMinutes:Number($('#shiftTolerance')?.value)};
     if(!body.name||!body.startTime||!body.endTime||!Number.isInteger(body.breakMinutes)||!Number.isInteger(body.toleranceMinutes)){toast('Provjeri podatke smjene.');return;}
     await mutateApi(()=>existing?BSS_API.patch(`/shifts/${existing.apiId}`,body,revisionHeaders(existing.revision)):BSS_API.post('/shifts',body),'Smjena je spremljena.');
-  }
-
-  async function apiSubmitVacation(){
-    const form=$('#modal.open .leave-form-card'),workerId=currentWorker().apiId;
-    if(currentRole!=='worker'||!form||!workerId)return;
-    const type=$('#vacType').value,sameForm=()=>form===$('#modal.open .leave-form-card')&&currentWorker().apiId===workerId;
-    const body={typeCode:typeCode[type]||'annual_leave',startDate:$('#vacStart')?.value,endDate:$('#vacEnd')?.value,note:$('#vacNote')?.value.trim()||undefined};
-    if(state.coveredLeaveRequests&&(!body.startDate||!body.endDate||!$('#vacStart').checkValidity()||!$('#vacEnd').checkValidity()))return BSS_VIEWS.approvalsOperational.leaveRequestError('Datumi su izvan dopuštenog razdoblja.');
-    let saved,showConfirmation;
-    await mutateApi(async()=>{
-      saved=state.coveredLeaveRequests&&body.typeCode==='annual_leave'
-        ?await root.BSSCoveredLeave.submit(body,workerId)
-        :await BSS_API.post('/leave-requests',body);
-      showConfirmation=sameForm();
-      if(showConfirmation){
-        screen='requests';requestStatusFilter=BSS_API_STATE.requestLabels[saved.status]||BSS_CONTRACTS.requestStatus.PENDING;requestSearch='';
-      }
-    },undefined,message=>sameForm()&&BSS_VIEWS.approvalsOperational.leaveRequestError(message));
-    if(!saved||!showConfirmation||!$('#submittedLeaveRequest')||currentWorker().apiId!==workerId)return;
-    const request=state.requests.find(item=>item.apiId===(saved.requestId||saved.id))||{type,start:body.startDate,end:body.endDate,status:BSS_API_STATE.requestLabels[saved.status]};
-    BSS_VIEWS.approvalsOperational.showSubmittedLeaveRequest(request,rangeLabel,saved.status==='pending'?saved.years:undefined);
-  }
-  async function apiDecideRequest(id,status,noteOverride=''){
-    const request=state.requests.find(item=>item.id===Number(id));if(!request||!['admin','manager'].includes(currentRole))return;
-    const decision=status==='Odobreno'?'approve':'reject',note=noteOverride||$('#requestDecisionNote')?.value.trim()||'';
-    if(decision==='reject'&&!note){toast('Kod odbijanja upiši razlog.');return;}
-    await mutateApi(()=>BSS_API.post(`/leave-requests/${request.apiId}/${decision}`,{note},revisionHeaders(request.revision)),status==='Odobreno'?'Zahtjev je odobren.':'Zahtjev je odbijen.');
-  }
-  async function apiCancelVacation(id){
-    const request=state.requests.find(item=>item.id===Number(id));if(!request||currentRole!=='worker')return;
-    await mutateApi(()=>BSS_API.post(`/leave-requests/${request.apiId}/cancel`,undefined,revisionHeaders(request.revision)),'Zahtjev je poništen.');
   }
 
   function asIso(date,time,timeZone){
@@ -365,6 +333,15 @@
     }
   });
 
+  root.BSSApiLeave.configure({
+    mutate:mutateApi,revision:revisionHeaders,message:apiMessage,authenticationEpoch:()=>authenticationEpoch,
+    submitted:status=>{
+      screen='requests';
+      requestStatusFilter=BSS_API_STATE.requestLabels[status]||BSS_CONTRACTS.requestStatus.PENDING;
+      requestSearch='';
+    }
+  });
+
   function installApiBindings(){
     root.BSS_API_ACTIVE=true;
     Object.assign(root,{
@@ -372,7 +349,9 @@
     workerImportAction:(name,value)=>name==='open'?root.BSSWorkerImports.open():root.BSSWorkerImports.action(name,value),
     onboardingAction:(name,value)=>root.BSSOnboarding.action(name,value),
     login:apiLogin,acceptInvitation:apiAcceptInvitation,logout:apiLogout,openWorkerModal:apiOpenWorkerModal,saveWorker:apiSaveWorker,toggleWorkerActive:apiToggleWorker,toggleCard:apiToggleCard,
-    saveShift:apiSaveShift,toggleShift:()=>toast('Smjena s povijesnim zapisima ne deaktivira se u MVP-u.'),submitVacationRequest:apiSubmitVacation,decideRequest:apiDecideRequest,cancelVacationRequest:apiCancelVacation,
+    saveShift:apiSaveShift,toggleShift:()=>toast('Smjena s povijesnim zapisima ne deaktivira se u MVP-u.'),
+    submitVacationRequest:root.BSSApiLeave.submitVacationRequest,decideRequest:root.BSSApiLeave.decideRequest,cancelVacationRequest:root.BSSApiLeave.cancelVacationRequest,
+    openOvertimeBank:root.BSSApiLeave.openOvertimeBank,recordOvertimeSettlement:root.BSSApiLeave.recordOvertimeSettlement,openOvertimeRevoke:root.BSSApiLeave.openOvertimeRevoke,
     submitCorrection:apiSubmitCorrection,updateCorrection:apiUpdateCorrection,cancelCorrection:apiCancelCorrection,reloadCorrections:()=>refreshApi('Statusi korekcija su osvježeni.'),downloadReport:root.BSSReportAuthority?.openExport,
     viewReports:root.BSSAttendanceLifecycle?.viewReports,
     setReportType:root.BSSReportAuthority?.setType||root.setReportType,

@@ -20,7 +20,7 @@ import type {
 import { PgAuthService } from "../../src/services/pg-auth-service.js";
 import { PgMvpService } from "../../src/services/pg-mvp-service.js";
 import { PgWebAttendanceService, type WebAttendanceWrite } from "../../src/services/pg-web-attendance-service.js";
-import { createPostgresFixture } from "../helpers/postgres-fixture.js";
+import { createPostgresFixture, rewindMigrationsTo } from "../helpers/postgres-fixture.js";
 
 const databaseUrl = process.env.BSS_TEST_DATABASE_URL;
 const required = process.env.BSS_REQUIRE_POSTGRES_TESTS === "true";
@@ -373,6 +373,7 @@ test("online worker shift and signed terminal coexist on an isolated PostgreSQL 
     const previous = process.env.BSS_ALLOW_DOWN_MIGRATIONS;
     process.env.BSS_ALLOW_DOWN_MIGRATIONS = "true";
     try {
+      await rewindMigrationsTo(owner, "022");
       await assert.rejects(migrateDown(owner), { code: "23502" }, "Cannot downgrade and lose accepted web events");
     } finally {
       if (previous === undefined) delete process.env.BSS_ALLOW_DOWN_MIGRATIONS;
@@ -422,7 +423,7 @@ test("migration upgrades a PostgreSQL copy with terminal data and rolls back onl
     const copy = new pg.Client(url.href);
     try {
       await copy.connect();
-      await migrateUp(copy);
+      await migrateUp(copy, "022_web_attendance");
       const upgraded = (await copy.query(
         `SELECT to_jsonb(e) - ARRAY['capture_source','web_user_id','web_request_key'] AS data,
           capture_source, web_attendance_enabled

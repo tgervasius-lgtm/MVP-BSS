@@ -1,17 +1,20 @@
 (function registerApprovalsOperational(root){
   'use strict';
 
+  const overtimeLabel='Korištenje prekovremenih';
+
   function metricStrip(items,label){
     return `<section class="approval-summary" aria-label="${label}">${items.map(([name,value])=>`<div><span>${name}</span><b>${value}</b></div>`).join('')}</section>`;
   }
 
   function requests(context){
-    const {currentRole,isApprover,isWorker,scoped,requests,requestSearch,title,requestTabs,requestTable,escapeHtml}=context;
+    const {currentRole,isApprover,isWorker,scoped,requests,requestSearch,title,requestTabs,requestTable,escapeHtml,overtimeBank,formatMinutes}=context;
     const heading=isWorker?'Moji zahtjevi':currentRole==='manager'?'Zahtjevi mojeg tima':'Zahtjevi za odsutnost';
     const subtitle=isWorker?'Statusi i povijest mojih zahtjeva.':'Odluke o odsutnosti u dopuštenom opsegu.';
     const queueCopy=isApprover?'<div class="approval-context"><b>Red čekanja za odluku</b><span>Preklapanje je signal za provjeru, ne automatska zabrana.</span></div>':'';
     return `${title(heading,subtitle,isWorker?newRequestButton():'')}
       ${isWorker?'<div class="notice info" id="submittedLeaveRequest" tabindex="-1" hidden><strong>Zahtjev je poslan.</strong> <span></span></div>':''}
+      ${isWorker&&overtimeBank?metricStrip([['Konto prekovremenih',formatMinutes(overtimeBank.balanceMinutes)],['Raspoloživo',formatMinutes(overtimeBank.availableMinutes)],['Na čekanju',formatMinutes(overtimeBank.reservedMinutes)]],'Stanje konta prekovremenih'):''}
       ${queueCopy}
       <section class="card request-control-card approval-control">
         ${requestTabs(scoped)}
@@ -25,28 +28,73 @@
     return '<button class="btn" type="button" aria-haspopup="dialog" data-bss-action="openVacationRequest()">Novi zahtjev</button>';
   }
 
-  function leaveRequestDialog({from,to,max,available,preview}){
+  function leaveRequestDialog({from,to,max,available,preview,overtimeBank}){
+    const overtimeFields=overtimeBank?`<fieldset id="vacOvertime" class="form" hidden>
+      <legend>Trajanje korištenja prekovremenih</legend>
+      <label>Jedinica<select id="vacOvertimeUnit" data-bss-change="updateVacationRequestPreview()">
+        <option value="days">Puni radni dani</option><option value="hours">Sati i minute</option>
+      </select></label>
+      <div id="vacOvertimeDuration" class="form-grid" hidden>
+        <label>Sati<input id="vacOvertimeHours" type="number" min="0" max="24" step="1" value="1" data-bss-change="updateVacationRequestPreview()"></label>
+        <label>Minute<input id="vacOvertimeMinutes" type="number" min="0" max="59" step="1" value="0" data-bss-change="updateVacationRequestPreview()"></label>
+      </div>
+    </fieldset>`:'';
     return `<div class="modal-card leave-form-card">
       <div class="modal-head"><div><h2>Novi zahtjev</h2><p class="small-muted">Raspoloživi godišnji odmor: ${available} dana.</p></div><button class="close-btn" type="button" aria-label="Zatvori novi zahtjev" data-bss-action="closeModal()">×</button></div>
       <div class="form form-grid">
-        <label>Vrsta<select id="vacType" data-bss-change="updateVacationRequestPreview()"><option>Godišnji odmor</option><option>Slobodan dan</option></select></label>
+        <label>Vrsta<select id="vacType" data-bss-change="updateVacationRequestPreview()"><option>Godišnji odmor</option><option>Slobodan dan</option>${overtimeBank?`<option>${overtimeLabel}</option>`:''}</select></label>
         <label>Od<input id="vacStart" type="date" min="${from}" max="${max}" value="${from}" data-bss-change="updateVacationRequestPreview()"></label>
         <label>Do<input id="vacEnd" type="date" min="${from}" max="${max}" value="${to}" data-bss-change="updateVacationRequestPreview()"></label>
         <label class="leave-form-note">Napomena za organizaciju rada<textarea id="vacNote" rows="3" placeholder="Bez privatnih ili zdravstvenih podataka"></textarea></label>
       </div>
+      ${overtimeFields}
       <div id="vacRequestPreview" class="leave-request-preview" aria-live="polite">${preview}</div>
       <p id="vacRequestError" class="notice danger" role="alert" hidden></p>
       <div class="btns"><button class="btn" type="button" data-bss-action="submitVacationRequest()">Pošalji zahtjev</button><button class="btn secondary" type="button" data-bss-action="closeModal()">Odustani</button></div>
     </div>`;
   }
 
-  function refreshLeaveRequestFields(today,enabled,preview,workerId){
+  function refreshLeaveRequestFields(today,enabled,preview,workerId,overtimeBank){
     const type=root.document.getElementById('vacType').value;
     const start=root.document.getElementById('vacStart');
     const end=root.document.getElementById('vacEnd');
     const max=root.BSSCore.useCases.leave.requestDateLimit(start.min,today,enabled&&type==='Godišnji odmor');
     start.max=end.max=max;
+    const overtime=root.document.getElementById('vacOvertime');
+    if(overtime){
+      const selected=type===overtimeLabel;
+      const hours=selected&&root.document.getElementById('vacOvertimeUnit').value==='hours';
+      overtime.hidden=!selected;
+      root.document.getElementById('vacOvertimeDuration').hidden=!hours;
+      end.disabled=hours;
+      end.closest('.date-field, label').hidden=hours;
+      if((hours||selected&&overtime.dataset.selected!=='true')&&end.value!==start.value){
+        end.value=start.value;
+        end.dispatchEvent(new root.Event('change'));
+      }
+      overtime.dataset.selected=String(selected);
+      if(selected){
+        const format=root.BSSCore.time.formatMinutes;
+        const {balanceMinutes,availableMinutes,reservedMinutes}=overtimeBank;
+        return `Konto ${format(balanceMinutes)} · raspoloživo ${format(availableMinutes)} · na čekanju ${format(reservedMinutes)}. ${hours?'Sati se traže za jedan datum.':'Za pune dane BSS računa trajanje planiranih smjena.'}`;
+      }
+    }
     return preview(type,start.value,end.value,workerId);
+  }
+
+  function overtimeBankDialog({worker,bank,editable,escapeHtml,formatMinutes}){
+    const form=editable?`<div class="form form-grid">
+      <label>Referenca odobrenja<input id="overtimeReference" minlength="3" maxlength="100" required></label>
+      <label>Odobrene minute<input id="overtimeCreditMinutes" type="number" min="1" max="525600" step="1" required></label>
+      <label>Način obračuna<select id="overtimeDisposition"><option value="time_off">Za slobodno vrijeme</option><option value="paid">Već isplaćeno</option></select></label>
+    </div><div class="btns"><button class="btn" type="button" data-bss-action="recordOvertimeSettlement(${worker.id})">Proknjiži</button></div>`:'';
+    const history=bank.settlements.length?`<ul>${bank.settlements.map(item=>`<li>${escapeHtml(item.approvalReference)} · ${formatMinutes(item.minutes)} · ${item.disposition==='paid'?'Već isplaćeno':'Za slobodno vrijeme'}</li>`).join('')}</ul>`:'<p>Još nema odobrenih knjiženja.</p>';
+    return `<div class="modal-card">
+      <div class="modal-head"><div><h2>Konto prekovremenih</h2><p>${escapeHtml(worker.name)}</p></div><button class="close-btn" type="button" aria-label="Zatvori konto" data-bss-action="closeModal()">×</button></div>
+      ${metricStrip([['Saldo',formatMinutes(bank.balanceMinutes)],['Raspoloživo',formatMinutes(bank.availableMinutes)],['Na čekanju',formatMinutes(bank.reservedMinutes)],['Iskorišteno',formatMinutes(bank.usedMinutes)]],'Stanje konta prekovremenih')}
+      ${form}<p id="overtimeBankError" role="alert" class="notice danger" hidden></p>
+      <h3>Zadnja knjiženja</h3>${history}
+    </div>`;
   }
 
   function leaveRequestError(message){
@@ -142,7 +190,7 @@
       ${isWorker?correctionForm():''}`;
   }
 
-  const approvalsOperational=Object.freeze({metricStrip,requests,newRequestButton,leaveRequestDialog,refreshLeaveRequestFields,leaveRequestError,showSubmittedLeaveRequest,coveredLeaveFrame,coveredLeaveReload,coveredLeaveDecision,corrections});
+  const approvalsOperational=Object.freeze({metricStrip,requests,newRequestButton,leaveRequestDialog,refreshLeaveRequestFields,overtimeLabel,overtimeBankDialog,leaveRequestError,showSubmittedLeaveRequest,coveredLeaveFrame,coveredLeaveReload,coveredLeaveDecision,corrections});
   const views=Object.freeze({...root.BSSCore?.views,approvalsOperational});
   root.BSSCore=Object.freeze({...root.BSSCore,views});
 

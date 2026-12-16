@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BSS MVP API
-  version: 1.9.0
+  version: 1.10.0
   summary: Implemented Backend MVP contract for the frozen BSS Frontend v1.0.0.
   description: |
     Implemented versioned contract for the functional Backend MVP; deployment remains a separate
@@ -1718,6 +1718,64 @@ paths:
                 $ref: '#/components/schemas/AttendancePage'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /workers/{workerId}/overtime-bank:
+    get:
+      tags: [Leave]
+      operationId: getOvertimeBank
+      summary: Get the approved overtime balance
+      description: Returns the scoped balance, amounts reserved by pending requests and the 25 most recent settlements.
+      x-bss-roles: [admin, manager, worker]
+      parameters:
+        - $ref: '#/components/parameters/WorkerId'
+      responses:
+        '200':
+          description: The worker's approved overtime balance and settlement history.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OvertimeBank'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /workers/{workerId}/overtime-settlements:
+    post:
+      tags: [Leave]
+      operationId: recordOvertimeSettlement
+      summary: Record the treatment of approved overtime
+      description: An administrator books a documented approval for time off or records it as already paid. Repeating the same reference and terms returns the same settlement.
+      x-bss-roles: [admin]
+      parameters:
+        - $ref: '#/components/parameters/WorkerId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OvertimeSettlementWrite'
+      responses:
+        '200':
+          description: The recorded settlement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OvertimeSettlement'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /approved-leave-calendar:
     get:
       tags: [Leave]
@@ -1875,6 +1933,35 @@ paths:
                 $ref: '#/components/schemas/LeaveRequest'
         '409':
           $ref: '#/components/responses/Conflict'
+  /leave-requests/{requestId}/revoke-overtime:
+    post:
+      tags: [Leave]
+      operationId: revokeOvertimeLeaveRequest
+      summary: Revoke approved overtime time off
+      description: Returns the approved minutes to the worker's balance and preserves the audit trail. The attendance period must be open.
+      x-bss-roles: [admin, manager]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        $ref: '#/components/requestBodies/RequiredDecision'
+      responses:
+        '200':
+          description: Revoked request and updated revision.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeaveRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /correction-requests:
     get:
       tags: [Corrections]
@@ -4323,6 +4410,10 @@ components:
           type: string
           pattern: '^[0-9a-f]{64}$'
           description: Returned in session context for the signed-in worker when online capture is available.
+        overtimeBankEnabled:
+          type: boolean
+          const: true
+          description: Returned in authorized sessions when overtime bank endpoints are available.
         approvedLeaveVisibility:
           $ref: '#/components/schemas/ApprovedLeaveVisibility'
         revision:
@@ -4924,7 +5015,7 @@ components:
           format: uuid
         typeCode:
           type: string
-          enum: [annual_leave, paid_leave, unpaid_leave, free_day]
+          enum: [annual_leave, paid_leave, unpaid_leave, free_day, overtime_time_off]
         startDate:
           type: string
           format: date
@@ -4934,6 +5025,10 @@ components:
         workingDays:
           type: integer
           minimum: 0
+        overtimeMinutes:
+          type: integer
+          minimum: 1
+          description: Exact minutes reserved by or charged for overtime time off. Partial days have zero full working days.
         approvedDates:
           type: array
           uniqueItems: true
@@ -4969,7 +5064,7 @@ components:
       properties:
         typeCode:
           type: string
-          enum: [annual_leave, paid_leave, unpaid_leave, free_day]
+          enum: [annual_leave, paid_leave, unpaid_leave, free_day, overtime_time_off]
         startDate:
           type: string
           format: date
@@ -4979,6 +5074,65 @@ components:
         note:
           type: string
           maxLength: 1000
+        overtimeMinutes:
+          type: integer
+          minimum: 1
+          maximum: 1440
+          description: Overtime time off in minutes on one work date. Omit for full working days costed from the scheduled shifts.
+    OvertimeSettlementWrite:
+      type: object
+      additionalProperties: false
+      required: [approvalReference, minutes, disposition]
+      properties:
+        approvalReference:
+          type: string
+          minLength: 3
+          maxLength: 100
+        minutes:
+          type: integer
+          minimum: 1
+          maximum: 525600
+        disposition:
+          type: string
+          enum: [time_off, paid]
+    OvertimeSettlement:
+      type: object
+      additionalProperties: false
+      required: [id, approvalReference, minutes, disposition, recordedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        approvalReference:
+          type: string
+        minutes:
+          type: integer
+        disposition:
+          type: string
+          enum: [time_off, paid]
+        recordedAt:
+          type: string
+          format: date-time
+    OvertimeBank:
+      type: object
+      additionalProperties: false
+      required: [creditedMinutes, reservedMinutes, usedMinutes, balanceMinutes, availableMinutes, settlements]
+      properties:
+        creditedMinutes:
+          type: integer
+        reservedMinutes:
+          type: integer
+        usedMinutes:
+          type: integer
+        balanceMinutes:
+          type: integer
+        availableMinutes:
+          type: integer
+        settlements:
+          type: array
+          maxItems: 25
+          items:
+            $ref: '#/components/schemas/OvertimeSettlement'
     ApprovedLeaveCalendarItem:
       type: object
       additionalProperties: false

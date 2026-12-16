@@ -40,6 +40,11 @@ export default [
     languageOptions:{sourceType:'module'}
   },
   {
+    files:['functions/**/*.js'],
+    languageOptions:{sourceType:'module',globals:globals.browser},
+    rules:strictRules
+  },
+  {
     files:['eslint.config.mjs','scripts/**/*.mjs'],
     languageOptions:{sourceType:'module',globals:globals.node},
     rules:strictRules

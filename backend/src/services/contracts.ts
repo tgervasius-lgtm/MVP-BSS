@@ -226,7 +226,7 @@ export type AttendancePageView = Page<AttendanceDayView> & {
   datasetVersion: string;
 };
 export type RequestStatus = "pending" | "approved" | "rejected" | "cancelled";
-export type LeaveType = "annual_leave" | "paid_leave" | "unpaid_leave" | "free_day";
+export type LeaveType = "annual_leave" | "paid_leave" | "unpaid_leave" | "free_day" | "overtime_time_off";
 export type LeaveDecisionDate = { date: string; type: LeaveType };
 export type LeaveRequestView = {
   id: string;
@@ -235,6 +235,7 @@ export type LeaveRequestView = {
   startDate: string;
   endDate: string;
   workingDays: number;
+  overtimeMinutes?: number;
   approvedDates?: string[];
   coveredWorkflow?: true;
   note: string;
@@ -245,7 +246,21 @@ export type LeaveRequestView = {
   decisionNote: string | null;
   revision: string;
 };
-export type LeaveRequestWrite = { typeCode: LeaveType; startDate: string; endDate: string; note?: string };
+export type LeaveRequestWrite = { typeCode: LeaveType; startDate: string; endDate: string; note?: string; overtimeMinutes?: number };
+export type OvertimeSettlementWrite = {
+  approvalReference: string;
+  minutes: number;
+  disposition: "time_off" | "paid";
+};
+export type OvertimeSettlementView = OvertimeSettlementWrite & { id: string; recordedAt: string };
+export type OvertimeBalance = {
+  creditedMinutes: number;
+  reservedMinutes: number;
+  usedMinutes: number;
+  balanceMinutes: number;
+  availableMinutes: number;
+};
+export type OvertimeBankView = OvertimeBalance & { settlements: OvertimeSettlementView[] };
 export type ApprovedLeaveCalendarView = {
   visibility: OrganizationView["approvedLeaveVisibility"];
   items: Array<{ id: string; employeeName: string; startDate: string; endDate: string }>;
@@ -469,6 +484,7 @@ export interface MvpService extends PhaseAService {
   approveLeaveRequest(actor: ActorContext, requestIdValue: string, revision: string, note: string | undefined, requestId: string): Promise<LeaveRequestView>;
   rejectLeaveRequest(actor: ActorContext, requestIdValue: string, revision: string, note: string, requestId: string): Promise<LeaveRequestView>;
   cancelOwnLeaveRequest(actor: ActorContext, requestIdValue: string, revision: string, requestId: string): Promise<LeaveRequestView>;
+  revokeOvertimeLeaveRequest?(actor: ActorContext, requestIdValue: string, revision: string, note: string, requestId: string): Promise<LeaveRequestView>;
   listCorrectionRequests(actor: ActorContext, filters: { from: string; to: string; correctionStatus?: RequestStatus; cursor?: string; limit: number }): Promise<Page<CorrectionRequestView>>;
   createCorrectionRequest(actor: ActorContext, input: CorrectionRequestWrite, requestId: string): Promise<CorrectionRequestView>;
   approveCorrectionRequest(actor: ActorContext, requestIdValue: string, revision: string, note: string | undefined, requestId: string): Promise<CorrectionDecisionView>;
